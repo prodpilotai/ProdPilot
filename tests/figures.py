@@ -1,13 +1,12 @@
-"""The revision's figures, drawn from the JSON files in docs/revision.
+"""Evaluation figures, drawn from the JSON files in data/revision/results.
 
 Run with any Python that has matplotlib; the package itself does not need it:
 
-    python tests/figures.py docs/revision OUT_DIR
+    python tests/figures.py data/revision/results OUT_DIR
 
-Each figure is written as a vector PDF at the one-column width of the Springer
-Nature template, 372 pt, so its type prints at the size it was set in. The
-palette is the one the earlier figures use: blue, orange and aqua for STATIC,
-DYNAMIC-PARAMETRIC and DYNAMIC-DELEGATED.
+Each figure is written as a vector PDF 372 pt wide, so its type prints at the size
+it was set in. The palette is blue, orange and aqua for STATIC, DYNAMIC-PARAMETRIC
+and DYNAMIC-DELEGATED.
 """
 
 from __future__ import annotations
@@ -197,5 +196,5 @@ def main(src: str, dst: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "docs/revision",
-         sys.argv[2] if len(sys.argv) > 2 else "docs/revision/figures")
+    main(sys.argv[1] if len(sys.argv) > 1 else "data/revision/results",
+         sys.argv[2] if len(sys.argv) > 2 else "data/revision/results/figures")

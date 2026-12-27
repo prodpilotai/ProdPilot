@@ -1,4 +1,4 @@
-"""GitHub client tests for Phase 5 module 5.1.
+"""GitHub client tests for gh.py.
 
 Everything here runs offline. The transport and the clock are injected, so the
 paths that matter most, waiting for a rate limit reset and backing off on a

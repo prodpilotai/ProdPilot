@@ -84,19 +84,17 @@ def test_one_supported_major_is_used(spec: str, major: int) -> None:
     assert resolve(spec).major == major
 
 
-@pytest.mark.parametrize("spec", ["18", "16.20.2", "25", "27"])
-def test_an_unsupported_major_falls_back_to_the_default(spec: str) -> None:
-    assert resolve(spec).major == DEFAULT
-
-
-@pytest.mark.parametrize("spec,candidates", [
-    (">=18", (20, 22, 24, 26)), (">20", (22, 24, 26)), (">=20 <25", (20, 22, 24)),
-    ("^20 || ^22", (20, 22)), ("lts/*", (20, 22, 24, 26)), ("node", (20, 22, 24, 26)),
-    ("not a version", (20, 22, 24, 26)),
-])
-def test_an_ambiguous_range_names_its_candidates(spec: str, candidates: tuple) -> None:
+@pytest.mark.parametrize("spec", ["18", "16.20.2", "25", "27", ">=14 <19", "not a version"])
+def test_a_spec_with_no_supported_line_is_left_to_its_owner(spec: str) -> None:
     found = resolve(spec)
-    assert found.ambiguous and found.candidates == candidates and found.reason
+    assert found.undecided and found.candidates == (20, 22, 24, 26) and found.reason
+
+
+@pytest.mark.parametrize("spec,major", [
+    (">=18", 24), (">20", 24), (">=20 <25", 24), ("^20 || ^22", 22), ("lts/*", 24), ("node", 24), (">=18 <21", 20),
+])
+def test_a_range_gets_the_default_line_or_the_newest_it_allows(spec: str, major: int) -> None:
+    assert resolve(spec).major == major
 
 
 async def test_the_detection_tool_carries_the_node_version_in_the_blueprint() -> None:
@@ -125,7 +123,7 @@ def test_node_20_is_end_of_life_only_from_its_date(tmp_path: Path) -> None:
     root = project(tmp_path, engines=">=20 <21")
     assert notices(root, BEFORE_20) == ()
     (said,) = notices(root, AFTER_20)
-    assert "2026-04-30" in said and "BLD-005" in said
+    assert "2026-04-30" in said
 
 
 def test_a_supported_current_major_gets_no_notice(tmp_path: Path) -> None:

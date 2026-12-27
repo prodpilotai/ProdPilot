@@ -1,6 +1,6 @@
 """A content fix that reads an environment key keeps ENV-001 passing.
 
-In module 7.3's full-chain run SEC-003's fix made the code read CORS_ORIGIN,
+In the full-chain run SEC-003's fix made the code read CORS_ORIGIN,
 .env.example did not declare it, ENV-001 failed, and the regression guard
 reverted the fix on four projects. The contract now names the key, and the
 executor, like an agent following the constraint, declares it.

@@ -1,13 +1,13 @@
-"""The frozen core of ProdPilot 1.x.
+"""The frozen core of ProdPilot.
 
-Release 1.1 adds tooling around the system and changes nothing about how a
+A release within a major version changes nothing about how a
 project is judged. These tests fail if any part of that judgement moves: the
 ruleset, the shipped model and the scikit-learn version it was saved with, the
 scoring weights and bands, the gate's conditions, or the five MCP tool names.
 
 A change that trips one of them is not a test to update. It is a change to the
-frozen core, which belongs in a new major version with a new model and a new
-evaluation, not in a 1.x release.
+frozen core, which belongs in a new major version with a new
+evaluation, not in a minor release.
 """
 
 from __future__ import annotations
@@ -33,8 +33,9 @@ from interface import tools
 
 REPO = Path(__file__).resolve().parents[1]
 
-# Recorded from the v1.0.0 tag.
-RULESET_SHA256 = "886310e99994bca0900b95d0a2d4508a5a6a4d9c6f4d2639010759ae3a079ad6"
+# The model and the operating point are the v1.0.0 ones. The ruleset was pinned
+# again for 2.0.0: the same 50 rules, with BLD-005 worded for the current Node LTS.
+RULESET_SHA256 = "889c664dbcd40973ef84b5b895c13c8b6773bdb493fd07df3b0b74937c406375"
 MODEL_SHA256 = "74f08c40d4bcabfb25d2d723872cf05a081be7cd45b837596c54540c1ac8eef0"
 OPERATING_POINT = 0.3685529155882552
 
@@ -84,7 +85,8 @@ def test_scoring_weights_and_band_edges_are_unchanged() -> None:
 
 def test_the_gate_conditions_are_unchanged() -> None:
     assert gate.THRESHOLD == 90
-    assert gate.VETO == frozenset({"node_express", "react_vite"})
+    # 2.0.0: the build is the third condition, and the model only advises.
+    assert not hasattr(gate, "VETO")
 
 
 def test_the_five_tool_names_are_unchanged() -> None:

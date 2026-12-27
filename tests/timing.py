@@ -7,7 +7,7 @@ executor, which includes the regression guard's full audit after every change.
 The gate's build and ProdPush stage 3 need Docker and are reported only inside
 the recorded whole-chain times.
 
-    python tests/timing.py docs/revision [data/revision/pipeline_final.json]
+    python tests/timing.py data/revision/results [data/revision/pipeline_final.json]
 """
 
 from __future__ import annotations
@@ -100,6 +100,6 @@ def main(out: str, trace: str | None) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(main(sys.argv[1] if len(sys.argv) > 1 else "docs/revision",
+    print(json.dumps(main(sys.argv[1] if len(sys.argv) > 1 else "data/revision/results",
                           sys.argv[2] if len(sys.argv) > 2 else "data/revision/pipeline_final.json"),
                      indent=1)[:1500])

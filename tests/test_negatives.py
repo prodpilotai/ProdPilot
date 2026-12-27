@@ -1,4 +1,4 @@
-"""Synthetic negative tests for Phase 5 module 5.1.
+"""Synthetic negative tests for negatives.py.
 
 Everything here runs offline, against the sample projects the audit tests
 already use. Nothing is mocked: the breaks are applied to real copies and the
@@ -6,7 +6,7 @@ verdict comes from the real checkers, because a negative whose label was
 assumed rather than measured is worse than no negative at all.
 
 The load-bearing test is the one that refuses a break which moves a second rule.
-Section 6 asks for one violation at a time, and an edit that quietly breaks a
+The design asks for one violation at a time, and an edit that quietly breaks a
 neighbour would put a wrong label into the training set.
 """
 
@@ -224,7 +224,7 @@ def test_an_edit_that_does_not_break_the_rule_produces_no_negative(tmp_path: Pat
 
 
 def test_a_break_that_also_breaks_another_rule_is_refused(tmp_path: Path):
-    """Section 6 asks for one violation at a time, so this has to be rejected.
+    """The design asks for one violation at a time, so this has to be rejected.
 
     Deleting the Dockerfile fails BLD-001, and fails the multi stage and
     non-root rules with it, because both inspect the file that is now gone.

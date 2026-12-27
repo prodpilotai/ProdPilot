@@ -1,15 +1,14 @@
 """A small GitHub REST client for dataset collection.
 
-Scope is Phase 5 module 5.1. This is the only part of ProdPilot that talks to
-the GitHub REST API for research data, and it exists to do three things well:
-authenticate from the credential store, stay inside the documented rate limits,
-and page through results without losing its place.
+This is the only part of ProdPilot that talks to the GitHub REST API for
+research data, and it exists to do three things well: authenticate from the
+credential store, stay inside the documented rate limits, and page through
+results without losing its place.
 
-No HTTP dependency is added. Section 9 of the Complete Solution Document names
-the GitHub REST API but no client library, and the whole of what is needed here
-is authenticated GET with headers, which urllib does. Keeping the dependency
-list at three packages matters more than the small convenience a client library
-would add.
+No HTTP dependency is added. The design names the GitHub REST API but no client
+library, and the whole of what is needed here is authenticated GET with
+headers, which urllib does. Keeping the dependency list at three packages
+matters more than the small convenience a client library would add.
 
 The limits this respects, from GitHub's own documentation
 ---------------------------------------------------------
@@ -118,7 +117,7 @@ class Limits:
 def token() -> str | None:
     """The stored GitHub token, or None when the credential store has none.
 
-    Read through module 1.3 so there is one way credentials are loaded and no
+    Read through config.py so there is one way credentials are loaded and no
     second copy of that logic. A missing store is not an error here, since the
     caller decides whether to proceed without a token.
     """

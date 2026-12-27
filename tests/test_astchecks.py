@@ -1,4 +1,4 @@
-"""AST check tests for Phase 2 module 2.2.
+"""AST check tests for astchecks.py.
 
 Two layers. The parser tests confirm the vendored acorn integration handles the
 syntax real projects contain and fails closed on the syntax it cannot read. The
@@ -100,6 +100,84 @@ def test_parse_error_is_raised_when_the_parser_cannot_run(monkeypatch):
     monkeypatch.setattr(jsparse.shutil, "which", lambda _: None)
     with pytest.raises(ParseError):
         parse("const a = 1;")
+
+
+def test_many_files_are_parsed_together_as_they_are_one_by_one(tmp_path: Path, monkeypatch):
+    import prodpilot.jsparse as jsparse
+
+    texts = ["import a from 'a';\nexport default a;\n", "const b = require('b');\nreturn b;\n",
+             "const = 1;\n", "\ufeffconst c = `\u2028\x85\u00e9\U0001f600`;\n", "", "const = 1;\n"]
+    files = []
+    for i, text in enumerate(texts):
+        files.append(tmp_path / f"{i}.js")
+        files[-1].write_bytes(text.encode("utf-8"))
+    files += [tmp_path / "gone.js", tmp_path / "latin.js"]
+    files[-1].write_bytes(b"const d = '\xe9';\n")
+    started = []
+    plain = jsparse.run_parser
+    monkeypatch.setattr(jsparse, "run_parser", lambda *a: started.append(a[2:]) or plain(*a))
+
+    jsparse._kept.clear()
+    together = jsparse.parse_files(files)
+    assert started == [("--many",)]
+    jsparse._kept.clear()
+    assert together == [parse_file(f) for f in files]
+    assert [t.ok for t in together] == [True, True, False, True, True, False, False, False]
+
+
+def test_a_batch_that_fails_is_parsed_one_at_a_time(tmp_path: Path, monkeypatch):
+    import prodpilot.jsparse as jsparse
+
+    files = [tmp_path / "a.js", tmp_path / "b.js"]
+    for i, f in enumerate(files):
+        f.write_text(f"const n = {i};\n", encoding="utf-8")
+    plain = jsparse.run_parser
+
+    def refuse(exe, text, *flags):
+        if flags:
+            raise ParseError("parsing timed out after 30s")
+        return plain(exe, text)
+
+    monkeypatch.setattr(jsparse, "run_parser", refuse)
+    jsparse._kept.clear()
+    assert [t.ok for t in jsparse.parse_files(files)] == [True, True]
+
+
+def test_a_large_project_is_not_parsed_again_at_the_next_audit(tmp_path: Path, monkeypatch):
+    import prodpilot.jsparse as jsparse
+
+    files = []
+    for i in range(12):
+        files.append(tmp_path / f"{i}.js")
+        files[-1].write_text(f"const n = {i};\n", encoding="utf-8")
+    monkeypatch.setattr(jsparse, "KEPT", 4)
+    jsparse._kept.clear()
+    first = jsparse.parse_files(files)
+    monkeypatch.setattr(jsparse, "run_parser", lambda *a: pytest.fail("parsed again"))
+    assert jsparse.parse_files(files) == first
+
+
+def test_one_change_in_a_large_project_parses_one_file(tmp_path: Path, monkeypatch):
+    # Room for the new text was made by dropping the next file about to be read,
+    # so one change had every file of the project parsed again, one at a time.
+    import prodpilot.jsparse as jsparse
+
+    files = []
+    for i in range(12):
+        files.append(tmp_path / f"{i}.js")
+        files[-1].write_text(f"const n = {i};\n", encoding="utf-8")
+    monkeypatch.setattr(jsparse, "KEPT", 4)
+    monkeypatch.setattr(jsparse, "_room", 0, raising=False)
+    jsparse._kept.clear()
+    jsparse.parse_files(files)
+    plain, seen = jsparse.run_parser, []
+    monkeypatch.setattr(jsparse, "run_parser", lambda *a: seen.append(a) or plain(*a))
+    for i in range(30):
+        files[i % 12].write_text(f"const n = {i + 100};\n", encoding="utf-8")
+        assert all(t.ok for t in jsparse.parse_files(files))
+        jsparse.parse_file(files[3])
+    assert len(seen) == 30
+    assert len(jsparse._kept) <= 24
 
 
 def test_tree_helpers_read_the_shape_of_a_server():
@@ -384,7 +462,7 @@ def test_unparseable_file_is_reported_as_unparsed(tmp_path: Path):
 
 
 # --------------------------------------------------------------------------
-# the rules completed in the second pass over module 2.2
+# the rules completed in the second pass over astchecks.py
 # --------------------------------------------------------------------------
 
 HARD_NODE = SAMPLES / "node_express_hardened"
@@ -423,7 +501,7 @@ def react_project(tmp_path: Path, files: dict[str, str]) -> Path:
 
 
 def test_every_ast_rule_in_the_store_now_has_a_check():
-    """Closes the gap the module 2.2 report left open at 5 of 21."""
+    """Closes the gap the astchecks.py report left open at 5 of 21."""
     from prodpilot.rules import ALL_RULES
 
     target = {r.rule_id for r in ALL_RULES if r.check_type is CheckType.AST}
@@ -493,7 +571,7 @@ def test_inline_credentials_fail(tmp_path: Path):
     f = rule(check_project(tmp_path), "CON-001")
 
     assert f.status is Status.FAIL
-    assert "inline credentials" in f.detail
+    assert "written in source" in f.detail
 
 
 def test_unpooled_client_fails(tmp_path: Path):
@@ -654,12 +732,12 @@ def test_express_file_is_not_mistaken_for_a_client_router(tmp_path: Path):
 
 
 # --------------------------------------------------------------------------
-# a port read into a variable first (module 7.3)
+# a port read into a variable first (the full-chain run)
 # --------------------------------------------------------------------------
 
 
 def test_a_port_read_into_a_variable_first_passes(tmp_path: Path):
-    """The most common way to write it, which module 7.3's run found failing."""
+    """The most common way to write it, which the full-chain run found failing."""
     src = tmp_path / "server.js"
     src.write_text(
         'const express = require("express");\n'

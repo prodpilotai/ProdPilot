@@ -1,6 +1,6 @@
 """End to end check of the detection tool over stdio.
 
-Same approach as the 1.1 transport test. The server is spawned as a subprocess
+Same approach as the server transport test. The server is spawned as a subprocess
 speaking JSON-RPC over stdio and driven through a real client session, so what
 is proven here is what an IDE agent would actually get back.
 
@@ -105,7 +105,7 @@ async def test_unrecognized_sample_over_stdio() -> None:
 
 
 async def test_each_supported_sample_gets_a_different_blueprint() -> None:
-    """The exit criterion: the right blueprint follows the detected stack."""
+    """The right blueprint follows the detected stack."""
     async with connected_session() as client:
         node = await call_detect(client, "node_express_api")
         react = await call_detect(client, "react_vite_app")
@@ -136,7 +136,7 @@ async def test_config_file_detection_path_works_over_stdio() -> None:
 
 
 async def test_blueprint_reports_domains_that_do_not_apply() -> None:
-    """Phase 2 needs to tell an absent domain from an inapplicable one."""
+    """The audit needs to tell an absent domain from an inapplicable one."""
     async with connected_session() as client:
         node = await call_detect(client, "node_express_api")
         react = await call_detect(client, "react_vite_app")

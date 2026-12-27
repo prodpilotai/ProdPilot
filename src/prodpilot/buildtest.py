@@ -1,24 +1,23 @@
 """The local Docker build test, the third stage of ProdPush.
 
-Scope is Phase 6 module 6.3. Section 7 stage 3 states it: run docker build
-locally, classify a failure against a fixed taxonomy and return a structured
-issue to the bounded loop, send anything unmatched to manual review rather than
-into the loop as raw text, and on success run the container and hit /health on
-localhost.
+Stage 3 of the deploy: run docker build locally, classify a failure against a
+fixed taxonomy and return a structured issue to the bounded loop, send anything
+unmatched to manual review rather than into the loop as raw text, and on
+success run the container and hit /health on localhost.
 
 This stage never leaves the developer's machine. It does not touch provider.py,
-because Section 7 puts the deployment target at stage 5 and describes this stage
-entirely in terms of a local build, a local container and localhost. Nothing in
-that wording implies a provider, so nothing here imports one.
+because the design puts the deployment target at stage 5 and describes this
+stage entirely in terms of a local build, a local container and localhost.
+Nothing in that wording implies a provider, so nothing here imports one.
 
 Why the taxonomy is the only thing that may travel
 ---------------------------------------------------
-Section 12 lists unbounded Docker build output as a risk in its own right, and
+The design lists unbounded Docker build output as a risk in its own right, and
 its mitigation is this: a fixed taxonomy, only classified structured issues
 entering the loop, and unmatched errors going to manual review. So a Build
 carries a Fault and one matched line, and the raw log is kept separately, capped,
-and marked as being for a person to read. A caller that wants to act on a
-failure reads fault. Nothing gives it the log as an actionable string.
+and marked as being for a person to read. A caller that wants to act on a failure
+reads fault. Nothing gives it the log as an actionable string.
 
 Two builders produce two different texts
 -----------------------------------------
@@ -43,7 +42,7 @@ They are passed to the container when it runs, which is where an application
 reads them and is what stage 5 will do through the Render API. They are
 deliberately not passed as build arguments, because a build argument is
 recorded in the image history and would leave a real credential readable by
-anyone who pulls the image, which Section 2.1 principle 5 rules out.
+anyone who pulls the image, which the design rules out.
 """
 
 from __future__ import annotations
@@ -73,7 +72,7 @@ KEPT = 40
 
 
 class Fault(str, Enum):
-    """The fixed taxonomy from Section 7 and Section 12."""
+    """The fixed taxonomy of build failures."""
 
     DEPENDENCY = "missing dependency"
     BASE_IMAGE = "bad base image"
@@ -140,7 +139,7 @@ class Health:
 
 @dataclass(frozen=True)
 class Build:
-    """The result module 6.4 consumes to decide whether to proceed."""
+    """The result push.py consumes to decide whether to proceed."""
 
     project: str
     ok: bool
@@ -154,8 +153,8 @@ class Build:
     def review(self) -> bool:
         """Whether this failure has to go to a person rather than the loop.
 
-        True when the build failed and nothing in the taxonomy matched. Section
-        12 is explicit that an unmatched error never enters the loop.
+        True when the build failed and nothing in the taxonomy matched. The
+        design is explicit that an unmatched error never enters the loop.
         """
         return not self.ok and self.fault is None
 
@@ -272,7 +271,7 @@ def reached(urls: list[str], wait: float = WAIT, every: float = EVERY,
 
     An image can publish more than one port: nginx's base image exposes 80 and a
     Dockerfile built on it adds its own, so probing only the first refused a
-    healthy container. Found by module 7.3's full-chain run.
+    healthy container. Found by running the whole chain.
     """
     deadline = now() + wait
     last = "no response"
@@ -295,10 +294,10 @@ def reached(urls: list[str], wait: float = WAIT, every: float = EVERY,
 def exited(container) -> Health | None:
     """A container that stopped after starting, with the last line it printed.
 
-    Found by module 7.3's full-chain run, where a container that crashed on
-    start was reported as publishing no port. The line is for a person, like
-    the one matched line a Build carries; no fault is set, so it goes to manual
-    review rather than into the loop.
+    Found by running the whole chain, where a container that crashed on start
+    was reported as publishing no port. The line is for a person, like the one
+    matched line a Build carries; no fault is set, so it goes to manual review
+    rather than into the loop.
     """
     container.reload()
     state = container.attrs.get("State") or {}
@@ -388,7 +387,7 @@ def chosen(exposed: list[int], env: Mapping[str, str]) -> str:
     an image that exposes nothing, as with every Dockerfile the fix loop writes,
     Render's default, which start then publishes so the probe can reach it.
 
-    Found by module 7.3's full-chain run: with no PORT given, an application
+    Found by running the whole chain: with no PORT given, an application
     reading PORT fell back to whatever its code names, and with no port exposed
     the loop's own Dockerfiles could never pass this stage.
     """
@@ -405,12 +404,11 @@ def run(root: str | Path, env: Mapping[str, str] | None = None,
         tag: str = TAG, wait: float = WAIT, keep: bool = False) -> Build:
     """Build the project, then run it and probe /health on localhost.
 
-    env is module 6.2's sealed mapping. It is given to the container, never to
+    env is sealing.py's sealed mapping. It is given to the container, never to
     the build, for the reason in the module docstring.
 
-    Never raises for a project that cannot be built. Module 6.4 reads the result
-    to decide whether to proceed, so every failure is reported rather than
-    thrown.
+    Never raises for a project that cannot be built. push.py reads the result to
+    decide whether to proceed, so every failure is reported rather than thrown.
     """
     base = Path(root)
     name = base.name or str(base)

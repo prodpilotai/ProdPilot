@@ -1,29 +1,28 @@
 """Synthetic negatives for the scoring model's training set.
 
-Scope is Phase 5 module 5.1. Section 6 of the Complete Solution Document says
-synthetic negatives are created by programmatically breaking working
-repositories in controlled ways. This is that step, and nothing more: it labels
-nothing by deployment outcome and trains nothing.
+The design says synthetic negatives are created by programmatically breaking
+working repositories in controlled ways. This module does that and nothing
+more: it labels nothing by deployment outcome and trains nothing.
 
 Each negative breaks exactly one rule from the frozen store, and the break is
-the inverse of a fix modules 3.2 through 3.4 already produce. Removing the
-non-root USER line from a Dockerfile undoes the SEC-001 template. Deleting the
-.dockerignore undoes BLD-002. Hardcoding the port undoes ENV-002. Nothing here
-invents a defect the ruleset does not describe, so every negative has a rule id
-that 5.3 can use as ground truth.
+the inverse of a fix ProdPilot already produces. Removing the non-root USER
+line from a Dockerfile undoes the SEC-001 template. Deleting the .dockerignore
+undoes BLD-002. Hardcoding the port undoes ENV-002. Nothing here invents a
+defect the ruleset does not describe, so every negative has a rule id that
+labels.py can use as ground truth.
 
 Why every negative is verified
 ------------------------------
 A break that does not actually break anything would poison the training set
 with a mislabelled example, and it would do so silently. So each one is checked
-against module 3.6's verifier twice: the rule must pass on the untouched copy,
+against verify.py's verifier twice: the rule must pass on the untouched copy,
 and it must fail after the break.
 
-A break that pushes a second rule into failing is discarded too. Section 6 asks
-for one violation at a time, so an edit that also breaks a neighbouring rule
-makes the label wrong, and a full audit before and after is the only way to see
-it. A rule that merely stops being evaluable is not a second violation, so that
-is recorded rather than rejected.
+A break that pushes a second rule into failing is discarded too. The design
+asks for one violation at a time, so an edit that also breaks a neighbouring
+rule makes the label wrong, and a full audit before and after is the only way
+to see it. A rule that merely stops being evaluable is not a second violation,
+so that is recorded rather than rejected.
 
 Five rules cannot be violated in isolation at all. Deleting the file a rule
 requires also fails every other rule that inspects that file, so removing a

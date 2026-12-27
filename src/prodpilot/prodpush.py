@@ -1,23 +1,22 @@
 """ProdPush: the eight deployment stages, run in order for one project.
 
-Scope is Phase 6's exit criterion, which no single module can meet on its own:
-a project goes from passing the scoring gate to a live, smoke tested Render
-deployment with a verified active CI/CD pipeline, end to end, without manual
-intervention. Modules 6.1 to 6.8 each built and tested one stage. This module is
-what runs them as one pipeline.
+This is the whole deploy, which no single module covers: a project goes from
+passing the scoring gate to a live, smoke tested Render deployment with a
+verified active CI/CD pipeline, end to end, without manual intervention. Each
+stage is a module of its own. This module is what runs them as one pipeline.
 
-It adds no stage of its own. Every step is the real module's own function, in
-Section 7's order, and each stage consumes what the stage before it produced:
-the sealed values travel into the build test and the service, the service id and
-URL module 6.5 stores are what monitoring, the smoke test and the CI/CD wiring
-read back.
+It adds no stage of its own. Every step is the real module's own function, in a
+fixed order, and each stage consumes what the stage before it produced: the
+sealed values travel into the build test and the service, the service id and URL
+render.py stores are what monitoring, the smoke test and the CI/CD wiring read
+back.
 
 It starts at the gate
 ----------------------
-The criterion begins with a project that passes the scoring gate, so the first
-step is the gate itself: a fresh audit through module 4.1 judged by module 4.3's
-three conditions. A project the gate refuses never reaches Render, and the
-refusal says which condition it failed.
+A deploy begins with a project that passes the scoring gate, so the first step
+is the gate itself: a fresh audit through reaudit.py judged by gate.py's three
+conditions. A project the gate refuses never reaches Render, and the refusal
+says which condition it failed.
 
 It stops at the first failure
 ------------------------------
@@ -35,7 +34,7 @@ because the audit requires them.
 
 Why it will not commit a developer's own changes
 -------------------------------------------------
-Module 6.4 commits and pushes the files ProdPilot generated, and only those.
+push.py commits and pushes the files ProdPilot generated, and only those.
 Changes to the developer's own source are theirs to commit, so a working tree
 holding uncommitted changes outside the generated set stops the run at the push
 stage and names the files, rather than deploying code that is not in the
@@ -45,18 +44,19 @@ How each stack is deployed
 ---------------------------
 An Express project runs as a process and answers on /health. A React Vite
 project is built and served as files and answers at its root. The mapping is
-module 5.3's serves, the one proven against Render on 684 real deployments, so
+labels.py's serves, the one proven against Render on 684 real deployments, so
 the pipeline and the dataset it was validated on cannot disagree about how a
 stack is deployed.
 
 Which API route the smoke test asks for
 ----------------------------------------
-Section 7 names /api. A project that versions its routes, which module 2.2's
-API-002 requires and module 3.3's fix produces, serves them under the versioned
-prefix and correctly answers /api with 404, so a fixed project would fail the
-smoke test for doing what the audit asked. The smoke test is therefore pointed
-at the project's first versioned route, read from the same mounts the audit
-checks. A built front end has no API of its own and is asked for its root.
+The design names /api. A project that versions its routes, which astchecks.py's
+API-002 requires and extraction.py's fix produces, serves them under the
+versioned prefix and correctly answers /api with 404, so a fixed project would
+fail the smoke test for doing what the audit asked. The smoke test is therefore
+pointed at the project's first versioned route, read from the same mounts the
+audit checks. A built front end has no API of its own and is asked for its
+root.
 
 Redeploying and rolling back, added in 1.1
 -----------------------------------------

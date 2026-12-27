@@ -76,7 +76,7 @@ your GitHub repository, so the agent is told to confirm with you first. It runs
 nine stages and stops at the first that fails, saying which and why:
 
 1. The scoring gate: an audit score of at least 90, no critical rule failing,
-   and the deployability model's estimate at or above its operating point.
+   and a build that succeeds with Render's own build command.
 2. Pre-flight: a Git repository with a GitHub origin, and both credentials.
 3. Environment sealing: your `.env` values, placeholders refused.
 4. A Docker build of the project, run and probed locally.

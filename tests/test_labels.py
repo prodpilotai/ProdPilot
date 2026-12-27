@@ -1,4 +1,4 @@
-"""Outcome labelling tests for Phase 5 module 5.3.
+"""Outcome labelling tests for labels.py.
 
 Nothing here deploys anything. The real batch runs against real Render once, on
 a confirmed sample, and a test suite that repeated it would create real services
@@ -7,12 +7,12 @@ every time it ran.
 What is tested here is everything the real run cannot prove twice: that teardown
 happens on every path including a raise, that the label comes from the deploy
 and smoke outcome and from nothing else, that a row which could not be attempted
-becomes an exclusion rather than a zero, and that the join back to module 5.2's
+becomes an exclusion rather than a zero, and that the join back to features.py's
 rows is on the identity 5.2 actually tracks.
 
-The provider is a stand in offering the same methods module 6.5 offers. Module
-6.9 established that stages 4 through 8 work against any conformant provider, so
-a stand in here is testing this module rather than testing Render.
+The provider is a stand in offering the same methods render.py offers. the
+provider check established that stages 4 through 8 work against any conformant
+provider, so a stand in here is testing this module rather than testing Render.
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ def instant():
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch) -> Path:
-    """A working copy where module 5.3 expects module 5.2's cache to be."""
+    """A working copy where labels.py expects features.py's cache to be."""
     monkeypatch.setattr(labels, "CACHE", tmp_path / "cache")
     monkeypatch.setattr(labels, "NEGATIVES", tmp_path / "negatives")
     root = tmp_path / "cache" / "octo__api"
@@ -153,10 +153,10 @@ def test_a_deploy_that_fails_is_negative(repo):
 
 
 def test_a_live_service_that_serves_health_is_positive(repo):
-    """The label is the deployment outcome plus the check that says the
-    service serves what it claims. This one answers /health and fails on /api
-    and a leaked stack trace, so it is positive under the label and negative
-    under Section 6 read strictly. Both are recorded."""
+    """The label is the deployment outcome plus the check that says the service
+    serves what it claims. This one answers /health and fails on /api and a
+    leaked stack trace, so it is positive under the label and negative under
+    the design read strictly. Both are recorded."""
     result, _ = one(fetch=broken)
 
     assert result.label == 1
@@ -186,7 +186,7 @@ def test_a_deploy_that_never_finishes_is_negative(repo):
 
 def test_a_provider_that_raises_is_an_exclusion_not_a_crash(repo):
     """It is also not a zero. Render refusing to build tells us nothing about
-    the project, which is the rule module 5.2 already held for its own row."""
+    the project, which is the rule features.py already held for its own row."""
     result, _ = one(provider=Provider(fail=RuntimeError("render said no")))
 
     assert isinstance(result, Excluded)
@@ -197,7 +197,7 @@ def test_the_label_ignores_stages_one_to_three(repo):
     """The anti-circularity rule, checked rather than asserted in prose.
 
     The project has no .env and no Dockerfile, so stages 2 and 3 cannot run.
-    That must not decide the label, because both are module 5.2 features.
+    That must not decide the label, because both are features.py features.
     """
     result, _ = one()
 
@@ -407,7 +407,7 @@ def test_a_row_with_no_identity_is_excluded(repo):
 
 
 # --------------------------------------------------------------------------
-# the join back to module 5.2's rows
+# the join back to features.py's rows
 # --------------------------------------------------------------------------
 
 
@@ -754,7 +754,7 @@ def test_a_response_with_no_branch_falls_back():
 
 
 def test_the_default_branch_is_asked_for_once_per_repository():
-    """The rate limit is shared with module 5.1, so answers are remembered."""
+    """The rate limit is shared with dataset.py, so answers are remembered."""
     calls = []
     seen: dict[str, str] = {}
 

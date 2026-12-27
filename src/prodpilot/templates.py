@@ -1,59 +1,35 @@
 """STATIC fix templates for the bounded agentic loop.
 
-Scope is Phase 3 module 3.2. This module holds the fixed template dictionary for
-every rule the frozen store classifies STATIC, and renders each into the first
-fix instruction contract form from Section 5.2.
+This module holds the fixed template dictionary for every rule the frozen store
+classifies STATIC, and renders each into the first form of the fix contract.
 
-It produces no DYNAMIC-PARAMETRIC extraction (3.3), no DYNAMIC-DELEGATED
-constraint (3.4), no MCP wiring (3.5) and no verification (3.6).
+It produces no DYNAMIC-PARAMETRIC extraction, no DYNAMIC-DELEGATED
+constraint, no MCP wiring and no verification.
 
-Zero variance by construction
------------------------------
-Section 4.1 defines a STATIC rule as one whose correct fix is identical for
-every codebase, resolved by a fixed dictionary lookup. So every template here is
-a constant. There is no branching, no formatting against project values, and
-nothing is read from the target codebase to build content. Calling a template
-twice returns the same bytes, which a test asserts rather than assumes.
+What is fixed and what is fitted
+--------------------------------
+The design defines a STATIC rule as one whose correct fix is the same for every
+codebase, resolved by a fixed dictionary lookup. Every template here is a
+constant, and which one applies depends on the rule alone.
+
+What the project calls its application, whether it loads packages with require
+or import, where its routes begin and which port it already used are not part of
+the fix, but a fix that ignores them does not work. Module fitting supplies them
+from the parsed source once the project is known. 1.x left them out, wrote app
+everywhere, and stopped apps that had chosen another name.
 
 Where file_path comes from
 --------------------------
-The Section 5.2 contract carries a file_path, and a template cannot hold one for
-a code rule since the file differs per project. It is not derived here either.
-It arrives on the audit finding, which Phase 2 already produced, so rendering an
-instruction consumes a result that exists rather than inspecting the project
-again. A template that targets a fixed path, such as .dockerignore, carries that
-path itself and ignores the finding.
-
-That split is the boundary between this module and 3.3. Deciding where a fix
-goes from an existing audit result is not extraction. Reading the codebase to
-work out what the content should say would be, and none of that happens here.
+The fix contract carries a file_path. It arrives on the audit finding, which
+the audit already produced. A template that targets a fixed path, such as
+.dockerignore, carries that path itself and ignores the finding.
 
 Anchors
 -------
-The contract allows an exact existing line or an AST locator. A fixed line
-cannot be promised across projects, so these templates use a small set of named
-locators, listed in ANCHORS below. They are constants, not values read from a
-project, and they say precisely where the content attaches.
-
-The receiver name assumption
-----------------------------
-Middleware registrations assume the Express application is bound to app, which
-is the near universal convention and the one Section 4.1 relies on when it names
-helmet registration as a STATIC example. A project binding it to another name
-would receive content that does not apply. That is a real limit of classifying
-code insertion as STATIC, and the honest place for such a project is
-DYNAMIC-PARAMETRIC treatment in 3.3. It is recorded here rather than hidden.
-
-Binding a module without colliding
-----------------------------------
-A template cannot know whether the module it needs is already imported, and a
-second top level const for a name already bound is a redeclaration error. Two
-forms avoid that. Where the rule's checker only needs the package to be loaded,
-the module is required inline, for example require("pino-http")(). Where the
-checker looks for the call by name, as it does for helmet and cors, the binding
-is made inside a block of its own, which shadows any outer binding rather than
-colliding with it. Both are valid in any CommonJS file and keep the change self
-contained.
+The contract allows an exact existing line or a locator. These templates use a
+small set of named locators, listed in ANCHORS below, and fitting replaces each
+one that lies in source code with the exact line it means in this project. An
+agent is told line 14, not "before the first route".
 
 Applying the same contract twice
 ---------------------------------
@@ -74,7 +50,7 @@ dependencies. A range already declared is left alone.
 Content that reads an environment key lists that key the same way, and an
 existing .env.example that does not declare it gains it as KEY=. Without that
 the fix makes ENV-001 fail and the regression guard reverts it, which the full
-chain run of module 7.3 saw SEC-003 do on four projects.
+chain run saw SEC-003 do on four projects.
 """
 
 from __future__ import annotations
@@ -83,6 +59,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 
 from prodpilot.audit import RuleResult
 from prodpilot.findings import Finding
@@ -94,17 +71,20 @@ CONSTRAINT = (
     "Apply exactly this change. If the content is already in place, leave the "
     "file as it is. Add any listed package that package.json does not already "
     "declare to its dependencies, and any listed environment key that an "
-    "existing .env.example does not declare to that file as KEY=. Make no "
-    "other modifications."
+    "existing .env.example does not declare to that file as KEY=. Put any "
+    "listed import with the imports at the top of the same file. When packages "
+    "were added and the project has a lockfile, bring it up to date with the "
+    "package manager. Make no other modifications."
 )
 
-# The one locator a project dependent contract adds, for a fix that rewrites a
-# known line: line:12 names line 12 of the file, replaced whole.
+# The locator a fitted contract uses. line:12 names line 12 and line:12-15 the
+# lines from 12 to 15, replaced whole, or inserted after when the action is
+# insert_after. line:0 is the top of the file.
 LINE = "line:"
 
 
 class Action(str, Enum):
-    """The three actions Section 5.2 allows."""
+    """The three actions the design allows."""
 
     CREATE_FILE = "create_file"
     INSERT_AFTER = "insert_after"
@@ -153,7 +133,7 @@ class Template:
 
 @dataclass(frozen=True)
 class Instruction:
-    """The Section 5.2 contract, first form."""
+    """The first form of the fix contract."""
 
     rule_id: str
     action: Action
@@ -164,6 +144,7 @@ class Instruction:
     constraint: str = CONSTRAINT
     packages: tuple[tuple[str, str], ...] = ()
     env: tuple[str, ...] = ()
+    imports: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -176,6 +157,7 @@ class Instruction:
             "constraint": self.constraint,
             "packages": dict(self.packages),
             "env": list(self.env),
+            "imports": list(self.imports),
         }
 
 
@@ -192,7 +174,6 @@ npm-debug.log*
 .env.*
 !.env.example
 coverage
-dist
 .vscode
 Dockerfile
 .dockerignore
@@ -275,14 +256,9 @@ app.use((err, req, res, next) => {
 });
 """
 
-# ENV-002 binds the listening server to server, so the handler drains it. A
-# project whose server is bound under another name still exits cleanly, since
-# typeof is safe on a name that was never declared.
+# Fitting puts this under the name the project's server has.
 GRACEFUL_SHUTDOWN = """\
 process.on("SIGTERM", () => {
-  if (typeof server === "undefined") {
-    process.exit(0);
-  }
   server.close(() => {
     process.exit(0);
   });
@@ -290,24 +266,18 @@ process.on("SIGTERM", () => {
 """
 
 HELMET = """\
-{
-  const helmet = require("helmet");
-  app.use(helmet());
-}
+app.use(require("helmet")());
 """
 
 CORS_FROM_ENV = """\
-{
-  const cors = require("cors");
-  app.use(cors({ origin: process.env.CORS_ORIGIN }));
-}
+app.use(require("cors")({ origin: process.env.CORS_ORIGIN }));
 """
 
 # Render and most platforms terminate TLS at a proxy, so without trusting it
 # every client shares the proxy's address and one limit throttles them all.
 RATE_LIMIT = """\
 app.set("trust proxy", 1);
-app.use(require("express-rate-limit")({ windowMs: 60000, limit: 100 }));
+app.use(require("express-rate-limit")({ windowMs: 60000, limit: 300 }));
 """
 
 CSP_HEADERS = """\
@@ -322,11 +292,12 @@ app.use((req, res, next) => {
 """
 
 METRICS_HOOKS = """\
-require("prom-client").collectDefaultMetrics();
+if (!require("prom-client").register.getSingleMetric("process_cpu_seconds_total")) {
+  require("prom-client").collectDefaultMetrics();
+}
 app.get("/metrics", async (req, res) => {
-  const { register } = require("prom-client");
-  res.set("Content-Type", register.contentType);
-  res.end(await register.metrics());
+  res.set("Content-Type", require("prom-client").register.contentType);
+  res.end(await require("prom-client").register.metrics());
 });
 """
 
@@ -379,8 +350,8 @@ TEMPLATES: dict[str, Template] = {
     ),
     "BLD-005": tpl(
         "tpl.node.engine_pin", Action.INSERT_AFTER, "package:root",
-        '"engines": {\n    "node": ">=20 <21"\n  },\n',
-        "Pins the runtime to Node 20 LTS so the platform cannot pick another version.",
+        '"engines": {\n    "node": ">=24 <25"\n  },\n',
+        "Pins the runtime to one LTS release line so the platform cannot pick another version.",
         path="package.json",
     ),
     "SEC-001": tpl(
@@ -401,8 +372,8 @@ TEMPLATES: dict[str, Template] = {
         "tpl.node.cors_from_env", Action.REPLACE_BLOCK, "express:cors-call",
         CORS_FROM_ENV,
         "Reads the allowed origin from the environment instead of trusting every caller. "
-        "It replaces the existing registration, since a second one would leave the "
-        "first still answering with the old origin.",
+        "An existing configuration is corrected in place, since a second one would leave "
+        "the first still answering with the old origin.",
         packages=(CORS_PKG,),
         env=("CORS_ORIGIN",),
     ),
@@ -414,9 +385,9 @@ TEMPLATES: dict[str, Template] = {
     ),
     "ENV-002": tpl(
         "tpl.node.port_from_env", Action.REPLACE_BLOCK, "express:listen-call",
-        "const server = app.listen(process.env.PORT || 3000);\n",
+        "app.listen(process.env.PORT || 3000);\n",
         "Reads the listening port from the environment, which is how the platform assigns "
-        "it, and keeps the server so a shutdown handler can drain it.",
+        "it. The port the project used stays as the fallback, and so does the callback.",
         env=("PORT",),
     ),
     "API-001": tpl(
@@ -503,7 +474,7 @@ TEMPLATES: dict[str, Template] = {
     "SEC-005": tpl(
         "tpl.react.non_root_user", Action.INSERT_AFTER, "docker:before-cmd",
         # nginx's image leaves its cache and pid file to root, so the unprivileged
-        # user cannot start it without these. Found by module 7.3's full-chain run,
+        # user cannot start it without these. Found by running the whole chain,
         # where every React container ProdPilot repaired crashed on start.
         "RUN chown -R nginx:nginx /var/cache/nginx /var/log/nginx /etc/nginx/conf.d "
         "&& touch /var/run/nginx.pid && chown nginx:nginx /var/run/nginx.pid\n"
@@ -574,8 +545,11 @@ def target(template: Template, where: Finding | None) -> str:
     )
 
 
-def render(issue: RuleResult) -> Instruction:
-    """Build the Section 5.2 instruction for one STATIC issue.
+def render(issue: RuleResult, root: str | Path | None = None) -> Instruction:
+    """Build the fix instruction for one STATIC issue.
+
+    With root, the template is fitted to that project: exact lines, and the
+    names the project uses. Without it, the plain template is returned.
 
     Raises TemplateError when the rule is not STATIC or has no template, so a
     misrouted issue fails loudly rather than producing a wrong fix.
@@ -588,7 +562,7 @@ def render(issue: RuleResult) -> Instruction:
         )
     template = get(rule.rule_id)
     where = issue.where[0] if issue.where else None
-    return Instruction(
+    plain = Instruction(
         rule_id=rule.rule_id,
         action=template.action,
         file_path=target(template, where),
@@ -598,20 +572,27 @@ def render(issue: RuleResult) -> Instruction:
         packages=template.packages,
         env=template.env,
     )
+    if root is None:
+        return plain
+    from prodpilot import fitting
+    try:
+        return fitting.fit(plain, root)
+    except fitting.FitError as exc:
+        raise TemplateError(str(exc)) from exc
 
 
 # --------------------------------------------------------------------------
-# the integration point module 3.5 wired
+# the integration point dispatch.py wired
 # --------------------------------------------------------------------------
 
-# 3.5 supplies this: send an instruction to the agent over MCP, let 3.6 re-run
+# dispatch.py supplies this: send an instruction to the agent over MCP, let verify.py re-run
 # the rule checker, and report whether the rule actually passes now. It returns
 # the verified answer, never the agent's own claim.
 Apply = Callable[[Instruction], bool]
 
 
-def resolver(apply: Apply):
-    """Build a resolve step for STATIC issues, shaped for the 3.1 controller.
+def resolver(apply: Apply, root: str | Path | None = None):
+    """Build a resolve step for STATIC issues, shaped for the loop controller.
 
     Returns a callable matching the controller's resolve(issue, attempt) so 3.5
     can register it without changing loop.py. Kept here rather than in loop.py
@@ -625,7 +606,7 @@ def resolver(apply: Apply):
 
     def resolve(issue: RuleResult, attempt: int) -> Step:
         try:
-            instruction = render(issue)
+            instruction = render(issue, root)
         except TemplateError as exc:
             return Step(Outcome.BLOCKED, str(exc))
         try:

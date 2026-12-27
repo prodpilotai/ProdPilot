@@ -1,30 +1,29 @@
 """CI/CD wiring, the eighth and last stage of ProdPush.
 
-Scope is Phase 6 module 6.8. Section 7 stage 8 states it: write
-.github/workflows/deploy.yml, set the repository secrets it needs through the
-GitHub API by encrypting each value as a libsodium sealed box against the
-repository public key, commit, push, and verify through the Actions API that
-the pipeline is active.
+Stage 8 of the deploy: write .github/workflows/deploy.yml, set the repository
+secrets it needs through the GitHub API by encrypting each value as a libsodium
+sealed box against the repository public key, commit, push, and verify through
+the Actions API that the pipeline is active.
 
 Deploy first, wire second
 --------------------------
-Section 7.1 is the reason this is last. A workflow file sitting in a repository
+The design is the reason this is last. A workflow file sitting in a repository
 does nothing until the secrets exist and the service is known, so the first
-deployment goes through the Render API in module 6.5 and only then is the
-pipeline wired with what that returned. This module reads what module 6.5
-stored rather than deploying anything itself.
+deployment goes through the Render API in render.py and only then is the
+pipeline wired with what that returned. This module reads what render.py stored
+rather than deploying anything itself.
 
 Why the workflow calls Render's API rather than a deploy hook
 ---------------------------------------------------------------
-Section 7 names a RENDER_DEPLOY_HOOK secret. Render publishes a service's deploy
-hook only on the Settings tab of its dashboard. Its API reference has no field
-or endpoint that returns it, and retrieving it programmatically is an open
+The design names a RENDER_DEPLOY_HOOK secret. Render publishes a service's
+deploy hook only on the Settings tab of its dashboard. Its API reference has no
+field or endpoint that returns it, and retrieving it programmatically is an open
 request on Render's own community forum. A pipeline built on the hook therefore
-needs a person to copy it by hand, and Phase 6's exit criterion is a deployment
+needs a person to copy it by hand, and the goal of a deploy is a deployment
 wired end to end without manual intervention.
 
 So the workflow triggers each deploy through Render's Trigger Deploy endpoint,
-POST /v1/services/{id}/deploys, which module 6.5 already uses and which was
+POST /v1/services/{id}/deploys, which render.py already uses and which was
 proven against the real API during labelling. It needs the Render API key and
 the service id, both of which ProdPilot already holds, so every secret is set by
 this module and nothing is copied by hand.
@@ -41,14 +40,14 @@ deploys twice.
 
 Where each value comes from
 ----------------------------
-APP_URL and RENDER_SERVICE_ID are what module 6.5 wrote through module 1.3's
+APP_URL and RENDER_SERVICE_ID are what render.py wrote through config.py's
 project state, read back through the same convention. RENDER_API_KEY is the key
-module 1.3 stores. Nothing invents a second source for any of them.
+config.py stores. Nothing invents a second source for any of them.
 
 Why the health check takes a path
 ----------------------------------
 The workflow checks the service after each deploy. An Express service answers
-on /health, which module 2.2's OBS-001 requires of it. A built front end is a
+on /health, which astchecks.py's OBS-001 requires of it. A built front end is a
 static site with no such route and answers at its root, so the caller passes
 the path the stack actually serves. The default is /health.
 
@@ -60,17 +59,17 @@ PyNaCl's Base64Encoder, seal with SealedBox, base64 the ciphertext. That is what
 encrypt does, no more and no less. A sealed box is anonymous and one way, so
 nothing here can decrypt what it sends, which is the point.
 
-Why the push is module 6.4's
------------------------------
-.github/workflows/deploy.yml is already in module 6.4's GENERATED set, so this
+Why the push is push.py's
+-------------------------
+.github/workflows/deploy.yml is already in push.py's GENERATED set, so this
 module writes the file and calls push.run, which stages it under the same rules,
 with the same ignore checks and the same commit message.
 
-Why the transport is not module 5.1's client
-----------------------------------------------
+Why the transport is not dataset.py's client
+--------------------------------------------
 gh.Client offers GET only, by construction. Setting a secret is a PUT, so this
 module carries a small client of its own with an injected transport, the same
-shape module 6.5 uses for Render.
+shape render.py uses for Render.
 """
 
 from __future__ import annotations
@@ -100,7 +99,7 @@ SERVICE = "RENDER_SERVICE_ID"
 APP_URL = "APP_URL"
 SECRETS = (KEY, SERVICE, APP_URL)
 
-# The endpoint the workflow calls, module 6.5's own Trigger Deploy call.
+# The endpoint the workflow calls, render.py's own Trigger Deploy call.
 RENDER = "https://api.render.com/v1"
 
 # The workflow waits for its own deploy as stage 6 does, every 15 seconds for
@@ -220,8 +219,8 @@ def encrypt(public_key: str, value: str) -> str:
         raise WireError(f"PyNaCl is not installed: {exc}") from exc
 
     # A key GitHub returned that is not a usable key stops stage 8 with a reason
-    # rather than raising out of the pipeline, found by module 7.3's full-chain
-    # run. PyNaCl raises ValueError for a key of the wrong length or encoding.
+    # rather than raising out of the pipeline, found by the full-chain run.
+    # PyNaCl raises ValueError for a key of the wrong length or encoding.
     try:
         key = public.PublicKey(public_key.encode("utf-8"), encoding.Base64Encoder())
         sealed = public.SealedBox(key).encrypt(value.encode("utf-8"))
@@ -303,7 +302,7 @@ class Actions:
 
 
 def stored() -> str | None:
-    """The GitHub token, read through module 1.3 as every other module does."""
+    """The GitHub token, read through config.py as every other module does."""
     try:
         return load_credentials().github_token
     except ConfigError as exc:
@@ -312,7 +311,7 @@ def stored() -> str | None:
 
 
 def render_key() -> str | None:
-    """The Render API key, read through module 1.3."""
+    """The Render API key, read through config.py."""
     try:
         return load_credentials().render_api_key
     except ConfigError as exc:
@@ -420,13 +419,13 @@ jobs:
 
 
 def app_url(root: Path) -> str | None:
-    """The service URL module 6.5 stored, read back the same way."""
+    """The service URL render.py stored, read back the same way."""
     values = projectstate.read_project_state(root)
     return values.get(projectstate.SERVICE_URL_KEY) or None
 
 
 def service_id(root: Path) -> str | None:
-    """The service id module 6.5 stored, read back the same way."""
+    """The service id render.py stored, read back the same way."""
     values = projectstate.read_project_state(root)
     return values.get(projectstate.SERVICE_ID_KEY) or None
 
@@ -438,7 +437,7 @@ def wire(root: str | Path, token: str | None = None, fetch: Fetch = send,
 
     path is where the deployed service answers when it is working, /health for
     an Express service and the root for a built front end. key is the Render API
-    key, read from module 1.3 when not given.
+    key, read from config.py when not given.
 
     Never raises. A caller reads the result to decide what to tell a developer.
     """

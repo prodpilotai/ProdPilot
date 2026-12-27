@@ -1,5 +1,50 @@
 # Changelog
 
+## 2.0.0, not released yet
+
+Tested on 500 real projects, 1.1.0 satisfied its own checkers and still broke
+about one project in ten. This release fixes the causes, and it changes how a
+project is judged, which is why it is a major version.
+
+### Changed
+
+- **Every fix is fitted to the project.** Templates are placed by the parsed
+  source, under the app's own name, in the module format in use, and ahead of or
+  behind what they depend on. A fix the project cannot take is refused with the
+  reason instead of applied.
+- **The third gate condition is that the project builds.** The model's estimate is
+  still shown and no longer decides. See [docs/architecture.md](docs/architecture.md).
+- Existing addresses keep working when a versioned one is added, existing
+  Dockerfiles, nginx settings and start scripts are edited and not replaced, and
+  only addresses a front end calls are moved to the environment.
+- Tests, examples, demos and bundled files are neither judged nor changed.
+- BLD-005 asks for one supported Node LTS line and not for Node 20. A project held
+  to a Node release that is no longer supported is left to its owner.
+- A delegated contract names every failing file, and an edit outside its boundary
+  is reported and keeps the rule open.
+- An edit that brings its rule no closer is undone.
+- SEC-002, API-003 and OBS-001 also judge an app that only mounts routers, the
+  layout `express-generator` writes. It used to be skipped, so such a project can
+  now show failures it did not show before.
+- SEC-002 asks for helmet itself. Its CSP and HSTS parts alone do not pass.
+- A project's JavaScript files are parsed together instead of one process per
+  file, and a large project is no longer parsed again at every audit.
+
+### Added
+
+- `prodpilot verify --behaviour [--baseline REF]`, which runs the project as it was
+  and as it is and compares what it does.
+- The lockfile is kept in step with `package.json` when a fix adds a package. A
+  new npm lockfile is kept only when npm would install from it.
+
+### Fixed
+
+- Generated images for pnpm and yarn projects install, React images serve the
+  generated nginx.conf on the port they declare, and an image runs only as a user
+  it has.
+- Files with Windows line ends or characters outside the basic plane are edited at
+  the right place.
+
 ## 1.1.0, 10 October 2026
 
 A hardening release. It adds tooling around ProdPilot and changes nothing about

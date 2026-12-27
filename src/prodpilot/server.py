@@ -1,27 +1,25 @@
 """MCP server construction for ProdPilot.
 
-Hosts the tools registered so far. Module 1.1 contributes the connectivity
-check. Module 1.2 contributes stack detection and blueprint loading for Layer 0.
-Module 3.5 contributes the two fix loop tools. Local config and secrets handling
-are module 1.3 and are not referenced here.
+Hosts the five tools: a connectivity check, stack detection with its blueprint,
+the two tools of the fix loop, and the deploy. Credentials are handled in
+config.py and never pass through a tool.
 
-Transport is stdio, per Section 8 of the Complete Solution Document. ProdPilot
-is a standard MCP server with no IDE-specific code, so every MCP client reaches
-it the same way.
+Transport is stdio. ProdPilot is a standard MCP server with no IDE-specific
+code, so every MCP client reaches it the same way.
 
 The fix loop takes two tools rather than one because an MCP server cannot call
-the client. Section 5.3 describes the instruction travelling to the agent and
-the agent applying one atomic change, and over MCP that is the agent asking for
-the instruction and then reporting back, so each direction is its own tool.
+the client. The instruction travels to the agent and the agent applies one
+atomic change, and over MCP that is the agent asking for the instruction and
+then reporting back, so each direction is its own tool.
 
-Module 3.6 supplies the verifier. The tool that reports an applied fix builds
+verify.py supplies the verifier. The tool that reports an applied fix builds
 one for the project it was given and answers from what that verifier finds, so
 the agent's own report never decides the outcome.
 
-Phase 6 contributes the deploy tool. It runs the whole ProdPush pipeline, from
-the scoring gate to a smoke tested Render service with an active CI/CD pipeline,
-and reports how far the project got. It creates real infrastructure, so its
-description says so and asks the agent to confirm with the developer first.
+The deploy tool runs the whole ProdPush pipeline, from the scoring gate to a
+smoke tested Render service with an active CI/CD pipeline, and reports how far
+the project got. It creates real infrastructure, so its description says so and
+asks the agent to confirm with the developer first.
 """
 
 from __future__ import annotations
@@ -33,7 +31,7 @@ from typing import Any
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
 
-from prodpilot import __version__, audit, dispatch, nodever, prodpush, verify
+from prodpilot import __version__, audit, dispatch, lockfile, nodever, prodpush, verify
 from prodpilot.constraints import ContractError
 from prodpilot.detection import DetectionError, detect_stack
 from prodpilot.dispatch import Claim, DispatchError
@@ -69,6 +67,10 @@ FIX_ERRORS = (DispatchError, TemplateError, ExtractError, ContractError)
 # rule, so the report of the applied change can be checked for regressions the
 # same way dispatch.Fixer checks them in process.
 STANDING: dict[tuple[str, str], dict] = {}
+
+# What the project looked like then: every file's fingerprint, the files the
+# contract named, and the packages its lockfile already lacked.
+HANDED: dict[tuple[str, str], tuple[tuple, list[str], frozenset[str]]] = {}
 
 
 def where(project_path: str) -> str:
@@ -219,7 +221,16 @@ def register_tools(server: MCPServer) -> None:
             return {"ok": True, "error": None, "fix": fix.to_dict(), "dry_run": True,
                     "preview": planned[0].to_dict() if planned else None}
 
-        STANDING[(where(project_path), rule_id)] = dispatch.statuses(report)
+        key = (where(project_path), rule_id)
+        STANDING[key] = dispatch.statuses(report)
+        # A second request for the same rule is a retry, and what the first try
+        # changed still counts.
+        if key not in HANDED:
+            locked = lockfile.state(key[0])
+            HANDED[key] = (dispatch.fingerprint(Path(key[0])),
+                           list(fix.body.get("files") or [fix.body["file_path"], "package.json",
+                                                          ".env.example", locked.lock]),
+                           frozenset(locked.missing))
         return {"ok": True, "error": None, "fix": fix.to_dict()}
 
     @server.tool(
@@ -231,7 +242,9 @@ def register_tools(server: MCPServer) -> None:
             "outcome. Your report is recorded but is never the outcome: "
             "ProdPilot re-runs that rule's own checker against the project and "
             "answers from what the checker finds. Returns resolved when the "
-            "rule now passes, unresolved when it still fails and the fix should "
+            "rule now passes, unresolved when it still fails, when files outside "
+            "a constraint contract's boundary were changed, or when a package "
+            "was added and the lockfile was not updated, and the fix should "
             "be attempted again, or blocked when the rule cannot be attempted "
             "and needs a person."
         ),
@@ -289,6 +302,33 @@ def register_tools(server: MCPServer) -> None:
             detail = (f"the change broke {', '.join(broke)}, which passed before it. "
                       f"Undo the change and leave {rule_id} for manual review.")
             logger.warning("%s: %s", rule_id, detail)
+
+        # Two things the rule's checker cannot see: an edit the contract did not
+        # allow, and a package added without the lockfile an install is held to.
+        stray: tuple[str, ...] = ()
+        locked = lockfile.state(project_path)
+        handed = HANDED.get((where(project_path), rule_id))
+        if handed is not None and not broke:
+            mark, files, lacked = handed
+            # An agent may be holding other contracts for this project too, and
+            # what those name is theirs to change.
+            others = {f for (root, rule), held in HANDED.items()
+                      if root == where(project_path) and rule != rule_id for f in held[1]}
+            stray = tuple(f for f in dispatch.strayed(rule_id, files, mark, Path(where(project_path)))
+                          if f not in others)
+            if stray:
+                outcome = "unresolved"
+                detail = (dispatch.OUTSIDE.format(", ".join(stray))
+                          + ". Put those files back as they were and report again.")
+            elif result.passed and set(locked.missing) - lacked:
+                outcome, detail = "unresolved", locked.detail
+        verified = result.passed and not broke and outcome == "resolved"
+        if verified:
+            HANDED.pop((where(project_path), rule_id), None)
+            # The verified change is no other contract's doing.
+            root = where(project_path)
+            mark = dispatch.fingerprint(Path(root))
+            HANDED.update({k: (mark, *held[1:]) for k, held in HANDED.items() if k[0] == root})
         return {
             "ok": True,
             "error": None,
@@ -296,8 +336,10 @@ def register_tools(server: MCPServer) -> None:
             "attempt": attempt,
             "outcome": outcome,
             "detail": detail,
-            "verified": result.passed and not broke,
+            "verified": verified,
             "regressed": list(broke),
+            "outside": list(stray),
+            "lockfile": locked.to_dict(),
             "verdict": result.to_dict(),
             "claim": claim.to_dict(),
         }

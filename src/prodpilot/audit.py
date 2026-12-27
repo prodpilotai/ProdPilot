@@ -1,25 +1,21 @@
 """Score computation and reporting for the audit engine.
 
-Scope is Phase 2 module 2.4. This aggregates the three check families into one
-report, computes a readiness score, and puts the failures in the order the
-Phase 3 loop will work through them. It fixes nothing and it deploys nothing.
+This aggregates the three check families into one report, computes a readiness
+score, and puts the failures in the order the fix loop will work through them.
+It fixes nothing and it deploys nothing.
 
 Which score this is
 -------------------
-Section 6 of the Complete Solution Document describes the readiness score as
-the calibrated probability output of a GradientBoostingClassifier. That model is
-Phase 5 and does not exist yet.
+This is the audit score, a deterministic number computed straight from rule
+results. No model is involved. The learned estimate of whether a project will go
+live is a separate number, computed in scoring.py and reported beside this one.
 
-What this module produces is the earlier of the two scores, the one Section 3 of
-the Phased Implementation Plan asks module 2.4 for and the one Phase 4 module
-4.2 gates on provisionally: a deterministic score computed straight from rule
-results. No model is involved, and none is stubbed. When Phase 5 lands, module
-4.3 swaps the source of the number while the bands and the report stay as they
-are.
+The gate in gate.py decides on this score, so the same project always gets the
+same answer.
 
 The formula
 -----------
-No canonical document specifies how to turn rule results into a number, so the
+No standard says how to turn rule results into a number, so the
 choice is made here and recorded rather than left implicit.
 
 One verdict per rule, not per finding. A file scoped rule reports once per file,
@@ -28,8 +24,8 @@ A rule fails if any file fails it, which is also the only reading that matches
 what the rule says.
 
 Weighted by priority, halving at each tier: P0 is 32, P1 is 16, P2 is 8, P3 is
-4, P4 is 2, P5 is 1. Section 4 orders the tiers but gives no weights. Halving
-keeps the ordering the document states and makes one P0 worth more than every
+4, P4 is 2, P5 is 1. The design orders the tiers but gives no weights. Halving
+keeps that ordering and makes one P0 worth more than every
 P5 in the ruleset combined, which matches P0 meaning critical.
 
     score = 100 * (weight of rules passed) / (weight of rules assessed)
@@ -42,7 +38,7 @@ raise a score.
 
 No blocker cap is applied. A project that fails one P0 and passes everything
 else still scores in the nineties under a purely weighted formula, which
-arguably overstates it, but capping is deployment policy and Phase 4 owns the
+arguably overstates it, but capping is deployment policy and the gate owns the
 gate. The report surfaces the failed P0 rules separately so that gate can apply
 whatever policy it decides on without this module inventing one.
 """
@@ -74,7 +70,7 @@ WEIGHTS: dict[Priority, int] = {
 
 
 class Band(str, Enum):
-    """The four readiness bands named in Section 6."""
+    """The four readiness bands named in the design."""
 
     NOT_READY = "Not Ready"
     NEEDS_WORK = "Needs Work"
@@ -82,7 +78,7 @@ class Band(str, Enum):
     PRODUCTION_READY = "Production Ready"
 
 
-# Lower bound of each band, per Section 6.
+# Lower bound of each band, per the design.
 BANDS: tuple[tuple[int, Band], ...] = (
     (90, Band.PRODUCTION_READY),
     (70, Band.NEARLY_READY),
@@ -103,8 +99,8 @@ def band_of(score: int) -> Band:
 class RuleResult:
     """One rule's verdict for the whole project.
 
-    Carries what the Phase 3 loop needs to act: which rule, how it failed, where
-    to look, and how the fix will be produced.
+    Carries what the fix loop needs to act: which rule, how it failed, where to
+    look, and how the fix will be produced.
     """
 
     rule: Rule
@@ -238,9 +234,9 @@ class Report:
     def issues(self) -> tuple[RuleResult, ...]:
         """Failed rules, worst priority first.
 
-        This is the queue Phase 3 consumes. Section 5.3 processes one issue at
-        a time in priority order, so the ordering is settled here rather than
-        at the call site.
+        This is the queue the fix loop consumes. The design processes one issue
+        at a time in priority order, so the ordering is settled here rather
+        than at the call site.
         """
         order = {p: i for i, p in enumerate(Priority)}
         failed = [r for r in self.results if r.failed]
@@ -250,8 +246,8 @@ class Report:
     def blockers(self) -> tuple[RuleResult, ...]:
         """Failed P0 rules.
 
-        Surfaced separately so the Phase 4 gate can treat a critical failure as
-        a blocker without this module deciding that policy.
+        Surfaced separately so the gate can treat a critical failure as a
+        blocker without this module deciding that policy.
         """
         return tuple(r for r in self.issues if r.priority is Priority.P0)
 
@@ -277,7 +273,7 @@ class Report:
         return dict(sorted(out.items()))
 
     def to_dict(self) -> dict[str, object]:
-        """The structured report the Phase 3 loop consumes."""
+        """The structured report the fix loop consumes."""
         return {
             "project": self.project,
             "stack": self.stack.value,

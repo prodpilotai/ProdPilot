@@ -1,4 +1,4 @@
-"""Tests for the build check behind Phase 5's build success feature.
+"""Tests for the build check behind the build success feature.
 
 No test here runs Docker or reaches a network. The runner is the seam: every
 test hands check a scripted runner that answers the way Docker would, and
@@ -15,7 +15,7 @@ import pytest
 from prodpilot import builds, labels
 from prodpilot.builds import BUILT, FAILED, UNDETERMINED, Build, BuildError
 
-VERSIONS = {"node:lts": "v24.21.0", "node:latest": "v26.8.2", "node:22-slim": "v22.23.2",
+VERSIONS = {"node:24": "v24.21.0", "node:latest": "v26.8.2", "node:22-slim": "v22.23.2",
             "node:20": "v20.20.2", "node:16": "v16.20.2", "node:12": "v12.22.12",
             "node:10": "v10.24.1"}
 
@@ -87,10 +87,15 @@ def test_a_project_asking_for_nothing_gets_render_s_default(tmp_path: Path):
     assert builds.requested(project(tmp_path)) == ("", "default")
 
 
+def test_the_default_major_is_named_by_a_tag_that_cannot_move_off_it():
+    assert f"node:{builds.DEFAULT}" in builds.IMAGES
+    assert "node:lts" not in builds.IMAGES
+
+
 def test_images_are_mapped_by_the_version_they_actually_carry():
     run, _ = runner()
 
-    assert builds.images(run) == {24: "node:lts", 26: "node:latest", 22: "node:22-slim",
+    assert builds.images(run) == {24: "node:24", 26: "node:latest", 22: "node:22-slim",
                                   20: "node:20", 16: "node:16", 12: "node:12", 10: "node:10"}
 
 
@@ -136,7 +141,7 @@ def test_a_major_no_local_image_carries_is_built_on_the_default_and_marked(tmp_p
     found = builds.check(root, "node_express", run=run)
 
     assert found.wanted == 18
-    assert found.image == "node:lts"
+    assert found.image == "node:24"
     assert found.fallback is True
 
 

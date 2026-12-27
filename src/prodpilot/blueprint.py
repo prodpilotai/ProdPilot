@@ -1,16 +1,14 @@
 """Production blueprint definitions for the supported stacks.
 
-Scope is Phase 1 module 1.2. A blueprint declares every file, config, and code
-pattern a deployment-ready project must have, per Layer 0 in Section 3 of the
-Complete Solution Document.
+A blueprint declares every file, config, and code pattern a deployment-ready
+project must have.
 
 This module is data only. It declares what must be present. It does not check
-for it and it does not fix it. Rule checks are Phase 2. Fix generation is
-Phase 3.
+for it and it does not fix it. Rules are checked by the audit engine and fixed
+by the fix loop.
 
-Domains and priorities follow the rule system table in Section 4, so the Phase 2
-audit engine can map blueprint items onto rule definitions without renaming
-anything.
+Domains and priorities follow the rule system, so the audit engine can map
+blueprint items onto rule definitions without renaming anything.
 """
 
 from __future__ import annotations
@@ -22,8 +20,8 @@ from enum import Enum
 class Stack(str, Enum):
     """Stacks ProdPilot supports in v1.
 
-    Section 9 of the Complete Solution Document limits v1 to Node.js 20 LTS with
-    Express and React 18 with Vite 5. Django is out of scope.
+    The design limits v1 to Node.js 20 LTS with Express and React 18 with Vite
+    5. Django is out of scope.
     """
 
     NODE_EXPRESS = "node_express"
@@ -32,7 +30,7 @@ class Stack(str, Enum):
 
 
 class Domain(str, Enum):
-    """Rule domains from Section 4."""
+    """Rule domains from the design."""
 
     SECURITY = "security"
     SECRETS = "secrets"
@@ -46,7 +44,7 @@ class Domain(str, Enum):
 
 
 class Priority(str, Enum):
-    """Priority tiers from Section 4, P0 critical through P5 low."""
+    """Priority tiers from the design, P0 critical through P5 low."""
 
     P0 = "P0"
     P1 = "P1"
@@ -60,8 +58,8 @@ class Priority(str, Enum):
 class BlueprintItem:
     """One requirement a deployment-ready project must satisfy.
 
-    item_id is stable and is what a Phase 2 rule will reference. Nothing here
-    describes how to verify the requirement or how to fix it.
+    item_id is stable and is what a rule will reference. Nothing here describes
+    how to verify the requirement or how to fix it.
     """
 
     item_id: str
@@ -89,9 +87,9 @@ class ProductionBlueprint:
     required_configs: tuple[BlueprintItem, ...] = field(default_factory=tuple)
     required_code_patterns: tuple[BlueprintItem, ...] = field(default_factory=tuple)
     not_applicable_domains: tuple[Domain, ...] = field(default_factory=tuple)
-    """Domains from Section 4 that cannot apply to this stack.
+    """Domains that cannot apply to this stack.
 
-    Declared explicitly so the Phase 2 audit engine can tell a domain that
+    Declared explicitly so the audit engine can tell a domain that
     genuinely does not apply from one whose rules were forgotten. A static
     single page application opens no database connection and serves no API of
     its own, so those domains are absent by design rather than by omission.
@@ -133,7 +131,7 @@ class ProductionBlueprint:
 NODE_EXPRESS_BLUEPRINT = ProductionBlueprint(
     stack=Stack.NODE_EXPRESS,
     display_name="Node.js with Express",
-    runtime="Node.js 20 LTS",
+    runtime="Node.js LTS",
     required_files=(
         BlueprintItem("node.file.dockerfile", "Dockerfile present at project root", Domain.BUILD, Priority.P1),
         BlueprintItem("node.file.dockerignore", ".dockerignore present at project root", Domain.BUILD, Priority.P1),
@@ -145,7 +143,7 @@ NODE_EXPRESS_BLUEPRINT = ProductionBlueprint(
         BlueprintItem("node.config.gitignore_node_modules", ".gitignore excludes node_modules", Domain.GIT_HYGIENE, Priority.P5),
         BlueprintItem("node.config.gitignore_env", ".gitignore excludes .env and .env.production", Domain.SECRETS, Priority.P0),
         BlueprintItem("node.config.start_script", "package.json declares a start script that runs the server without a dev watcher", Domain.BUILD, Priority.P1),
-        BlueprintItem("node.config.engine_pin", "package.json pins the Node engine to 20 LTS", Domain.BUILD, Priority.P1),
+        BlueprintItem("node.config.engine_pin", "package.json pins the Node engine to one supported LTS release line", Domain.BUILD, Priority.P1),
         BlueprintItem("node.config.multistage_build", "Dockerfile uses a multi-stage build so build tooling stays out of the runtime image", Domain.BUILD, Priority.P1),
         BlueprintItem("node.config.non_root_user", "Dockerfile runs the process as a non-root user", Domain.SECURITY, Priority.P0),
     ),

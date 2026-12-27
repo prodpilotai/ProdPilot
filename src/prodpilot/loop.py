@@ -1,14 +1,14 @@
 """Priority queue and loop controller for the bounded agentic loop.
 
-Scope is Phase 3 module 3.1. This module owns sequencing and bounds only: which
-issue is next, how many times it may be attempted, when to stop, and what to
-report when an issue cannot be resolved.
+This module owns sequencing and bounds only: which issue is next, how many
+times it may be attempted, when to stop, and what to report when an issue
+cannot be resolved.
 
-It produces no fixes. Classification and fix production are modules 3.2 through
-3.4, the MCP instruction wiring is 3.5, and independent re-verification is 3.6.
-Those arrive behind the two injected callables described below.
+It produces no fixes. Fixes come from templates.py, extraction.py and
+constraints.py, dispatch.py carries them over MCP, and verify.py checks the
+result. Those arrive behind the two injected callables described below.
 
-Section 5.3 of the Complete Solution Document sets the mechanics:
+The mechanics:
 
     Audit output becomes a priority-ordered queue, P0 first, one issue at a
     time. Pass moves to the next issue. Fail retries, up to 3 attempts per
@@ -28,15 +28,13 @@ consulted.
 What an iteration is
 --------------------
 One full drain of the queue, followed by the scoring gate's re-audit, which may
-hand back a fresh queue. That matches Layer 3 in Section 3: a full re-audit runs
-after the loop completes, and below threshold the loop triggers again up to the
-ceiling. So an iteration is not one issue and not one attempt, it is one
-complete pass plus the re-audit that may follow it. The ceiling of 5 bounds how
-many times the queue may be repopulated.
+hand back a fresh queue. A full re-audit runs after the loop completes, and
+below threshold the loop triggers again up to the ceiling. So an iteration is
+not one issue and not one attempt, it is one complete pass plus the re-audit
+that may follow it. The ceiling of 5 bounds how many times the queue may be
+repopulated.
 
-Phase 4 owns that re-audit and does not exist yet, so it arrives here as the
-requeue callable. When Phase 4 is built this interpretation should be confirmed
-against it.
+The gate owns that re-audit, so it arrives here as the requeue callable.
 
 What the resolve step is
 ------------------------
@@ -45,11 +43,11 @@ actually fixed: classification, fix production, the MCP tool call, the agent's
 edit, and the independent re-check. From this controller's side that collapses
 to one question, does the rule pass now.
 
-The answer must already be the verified one. Section 5.3 states that agent
-self-report is never trusted, so the outcome this controller acts on is the
-result of module 3.6 re-running the rule checker, not anything the agent
-claimed. This module cannot enforce that on its own, and the module that
-supplies the callable is responsible for it.
+The answer must already be the verified one. An agent's own report is never
+trusted, so the outcome this controller acts on is the result of verify.py
+re-running the rule checker, not anything the agent claimed. This module cannot
+enforce that on its own, and the module that supplies the callable is
+responsible for it.
 """
 
 from __future__ import annotations
@@ -66,6 +64,39 @@ logger = logging.getLogger(__name__)
 
 RETRIES = 3
 CEILING = 5
+# An attempt that fixed one place of several is not a failed attempt. It does
+# not use up the budget, and this bounds how often that can happen.
+HARD_LIMIT = 8
+
+# Rules whose fix changes a file that another rule's fix creates, or rewrites
+# whole. Priority alone would try them first, find nothing to change, and close
+# them for good.
+AFTER: dict[str, tuple[str, ...]] = {
+    # the Node version is settled before anything is built on it
+    "BLD-001": ("BLD-005", "BLD-004"),
+    "BLD-003": ("BLD-005",),
+    "SEC-001": ("BLD-001", "BLD-006"),
+    "BLD-006": ("BLD-001",),
+    "GIT-002": ("GIT-001",),
+    "SCR-001": ("GIT-001",),
+    # the server gets its port before a handler is written beside it
+    "OBS-004": ("ENV-002",),
+    # every key the code reads is known once the code has stopped changing
+    "ENV-001": ("SCR-002", "CON-001", "SEC-003", "ENV-002"),
+    # the image serves the nginx configuration, so that comes first
+    "BLD-007": ("BLD-009", "BLD-011"),
+    "BLD-010": ("BLD-011",),
+    "BLD-012": ("BLD-009", "BLD-011", "BLD-007"),
+    "BLD-013": ("BLD-009",),
+    "OBS-005": ("BLD-009",),
+    "OBS-006": ("BLD-009",),
+    "SEC-006": ("BLD-009",),
+    "SEC-005": ("BLD-007", "BLD-012"),
+    "GIT-005": ("GIT-004",),
+    "GIT-006": ("GIT-004",),
+    "SCR-003": ("GIT-004",),
+    "ENV-003": ("SCR-004", "ENV-004", "ENV-005"),
+}
 
 
 class Outcome(str, Enum):
@@ -100,6 +131,8 @@ class Step:
 
     outcome: Outcome
     detail: str = ""
+    # The rule still fails, but somewhere else than before.
+    progress: bool = False
 
 
 @dataclass(frozen=True)
@@ -124,8 +157,8 @@ class Attempt:
 class Review:
     """An issue the loop could not resolve, with location and reason.
 
-    Section 5.3 requires an exhausted issue to be flagged for manual review
-    with its location and reason, so this is a structured record the caller can
+    The design requires an exhausted issue to be flagged for manual review with
+    its location and reason, so this is a structured record the caller can
     render or store, not a log line.
     """
 
@@ -210,12 +243,28 @@ class LoopRun:
 def order(issues: Sequence[RuleResult]) -> tuple[RuleResult, ...]:
     """Put issues in the order the loop works through them, P0 first.
 
+    A rule that depends on another one's file waits for it: the other is moved
+    up to just before it, whatever its own priority.
+
     The audit report already sorts its issues this way. Sorting again here
     means the controller is correct for any caller, not only that one, and it
     keeps the ordering rule in the module that depends on it.
     """
     rank = {p: i for i, p in enumerate(Priority)}
-    return tuple(sorted(issues, key=lambda r: (rank[r.priority], r.rule_id)))
+    first = sorted(issues, key=lambda r: (rank[r.priority], r.rule_id))
+    known = {r.rule_id: r for r in first}
+    out: dict[str, RuleResult] = {}
+
+    def add(rule_id: str) -> None:
+        if rule_id in out or rule_id not in known:
+            return
+        for need in AFTER.get(rule_id, ()):
+            add(need)
+        out[rule_id] = known[rule_id]
+
+    for issue in first:
+        add(issue.rule_id)
+    return tuple(out.values())
 
 
 Resolve = Callable[[RuleResult, int], Step]
@@ -229,8 +278,8 @@ class Loop:
     which lets a later module tighten a constraint on a retry.
 
     requeue is called after each cycle with that cycle's record and returns the
-    issues still outstanding. Phase 4's scoring gate supplies it. Left as None,
-    the run is a single cycle.
+    issues still outstanding. The scoring gate supplies it. Left as None, the
+    run is a single cycle.
     """
 
     def __init__(
@@ -329,10 +378,12 @@ class Loop:
     ) -> tuple[Outcome, str, int]:
         """Attempt one issue until it resolves or its budget runs out."""
         used = 0
+        free = 0
         outcome = Outcome.UNRESOLVED
         detail = ""
 
-        while spent.get(issue.rule_id, 0) < self.retries:
+        while (spent.get(issue.rule_id, 0) - free < self.retries
+               and spent.get(issue.rule_id, 0) < max(HARD_LIMIT, self.retries)):
             number = spent.get(issue.rule_id, 0) + 1
             spent[issue.rule_id] = number
             used += 1
@@ -343,6 +394,7 @@ class Loop:
                 return outcome, detail, used
             if outcome is Outcome.BLOCKED:
                 return outcome, detail, used
+            free += step.progress
         return outcome, detail, used
 
     def _step(self, issue: RuleResult, number: int) -> Step:

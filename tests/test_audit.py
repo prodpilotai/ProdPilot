@@ -1,8 +1,8 @@
-"""Score computation and reporting tests for Phase 2 module 2.4.
+"""Score computation and reporting tests for audit.py.
 
 Covers the aggregation from findings to one verdict per rule, the weighted
-score, the four bands from Section 6, and the report shape the Phase 3 loop
-consumes. The last section verifies Phase 2's own exit criteria against the
+score, the four bands from the design, and the report shape the fix loop
+consumes. The last section verifies the whole audit against the
 committed fixtures.
 """
 
@@ -46,7 +46,7 @@ def result(rule_id: str, status: Status) -> RuleResult:
 
 
 def test_all_three_families_share_one_finding_type():
-    """The whole engine must hand module 2.4 the same shape."""
+    """The whole engine must hand audit.py the same shape."""
     from prodpilot import findings
 
     assert astchecks.Finding is findings.Finding
@@ -199,14 +199,14 @@ def test_hardened_project_scores_above_a_bare_one():
 
 
 def test_score_is_stable_across_runs():
-    """Phase 2 requires a stable score, so the same input must not drift."""
+    """The audit requires a stable score, so the same input must not drift."""
     scores = {run(BARE_NODE).score for _ in range(3)}
 
     assert len(scores) == 1
 
 
 def test_issues_are_ordered_worst_first():
-    """This is the queue Phase 3 consumes, and Section 5.3 works P0 first."""
+    """This is the queue the fix loop consumes, and the design works P0 first."""
     order = {p: i for i, p in enumerate(Priority)}
     issues = run(BARE_NODE).issues
 
@@ -279,12 +279,12 @@ def test_summary_reads_as_one_line():
 
 
 # --------------------------------------------------------------------------
-# Phase 2 exit criteria
+# the whole audit
 # --------------------------------------------------------------------------
 
 
 def test_broken_project_flags_its_seeded_issues_with_correct_metadata():
-    """Phase 2's stated exit criterion, against a committed broken fixture."""
+    """The whole audit, against a committed broken fixture."""
     report = run(SAMPLES / "node_express_insecure")
 
     failed = {r.rule_id for r in report.issues}

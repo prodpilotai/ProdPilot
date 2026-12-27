@@ -1,13 +1,13 @@
 """Full re-audit after the bounded loop completes.
 
-Scope is Phase 4 module 4.1. Section 3 of the Complete Solution Document places
-this at Layer 3: a full re-audit once the loop has finished, whose score the
-gate then reads. This module is the re-audit half only. It decides nothing.
+The design places this at Layer 3: a full re-audit once the loop has finished,
+whose score the gate then reads. This module is the re-audit half only. It
+decides nothing.
 
 It does not compare the new score against a threshold, does not decide whether
-to loop again, and does not decide anything about deployment. Those are module
-4.2. What it returns is a complete audit report and enough context for 4.2 to
-act on it.
+to loop again, and does not decide anything about deployment. Those are
+gate.py. What it returns is a complete audit report and enough context for
+gate.py to act on it.
 
 Why the whole audit runs again
 ------------------------------
@@ -22,7 +22,7 @@ and the container user were retired for exactly that reason, and both passed by
 the time the run ended.
 
 A fix can also break a rule that was passing before it. Nothing in the loop
-looks for that, because module 3.6 re-runs only the rule being fixed.
+looks for that, because verify.py re-runs only the rule being fixed.
 
 And a rule that was never queued, because it passed the first audit, is never
 looked at again during the run at all.
@@ -35,7 +35,7 @@ Reading nothing from the loop
 -----------------------------
 The report comes from audit.run and nothing else. The loop run is accepted only
 so its stop reason travels with the result, and it is never consulted to decide
-a rule's status. That keeps the same separation module 3.6 relies on: the thing
+a rule's status. That keeps the same separation verify.py relies on: the thing
 that changed the project has no influence on the thing that measures it.
 
 Failing closed
@@ -67,7 +67,7 @@ class Reaudit:
     """One full re-audit of a project after a loop run.
 
     report is the audit engine's own Report, unchanged and complete. It is the
-    whole point of this module, and module 4.2 reads its score.
+    whole point of this module, and gate.py reads its score.
 
     stopped carries why the loop ended, for the record only. Nothing here reads
     it, and no rule status depends on it.
@@ -75,8 +75,8 @@ class Reaudit:
     reason is filled only when no usable report could be produced.
 
     root is the directory that was audited. The report names the project but
-    not where it is, and module 4.3 needs the place itself, because the model
-    it consults also needs to know whether that project builds.
+    not where it is, and gate.py needs the place itself, because the model it
+    consults also needs to know whether that project builds.
     """
 
     project: str

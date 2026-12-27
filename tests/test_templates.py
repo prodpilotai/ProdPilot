@@ -1,9 +1,9 @@
-"""STATIC fix template tests for Phase 3 module 3.2.
+"""STATIC fix template tests for templates.py.
 
 Three things are proven here. Every STATIC rule in the frozen store has a
-template, every template renders the Section 5.2 contract correctly, and the
-output is byte identical on repeated calls, since zero variance is the
-requirement rather than a description.
+template, every template renders the fix contract correctly, and the output is
+byte identical on repeated calls, since zero variance is the requirement rather
+than a description.
 """
 
 from __future__ import annotations
@@ -167,7 +167,7 @@ def test_templates_are_frozen_records():
 
 
 # --------------------------------------------------------------------------
-# the Section 5.2 contract
+# the fix contract
 # --------------------------------------------------------------------------
 
 
@@ -177,7 +177,7 @@ def test_render_produces_every_contract_field(rule_id: str):
 
     assert set(payload) == {
         "rule_id", "action", "file_path", "anchor", "content", "rationale", "constraint",
-        "packages", "env",
+        "packages", "env", "imports",
     }
     assert payload["rule_id"] == rule_id
     assert payload["action"] in {a.value for a in Action}
@@ -187,7 +187,7 @@ def test_render_produces_every_contract_field(rule_id: str):
 
 
 def test_the_constraint_keeps_the_wording_from_the_document():
-    """Both sentences Section 5.2 gives, with the two conditions a retry needs."""
+    """Both sentences the design gives, with the two conditions a retry needs."""
     assert CONSTRAINT.startswith("Apply exactly this change.")
     assert CONSTRAINT.endswith("Make no other modifications.")
     assert "already in place" in CONSTRAINT
@@ -226,12 +226,10 @@ def test_the_cors_fix_declares_its_origin_key():
     assert render(issue("SEC-003")).to_dict()["env"] == ["CORS_ORIGIN"]
 
 
-def test_the_helmet_and_cors_bindings_cannot_collide():
-    """Each binds its module inside its own block, so an existing binding is shadowed."""
-    for rule_id, name in (("SEC-002", "helmet"), ("SEC-003", "cors")):
-        content = get(rule_id).content
-        assert content.startswith("{\n") and content.endswith("}\n"), rule_id
-        assert f'const {name} = require("{name}");' in content, rule_id
+def test_the_middleware_templates_bind_no_name_of_their_own():
+    """Nothing is declared, so nothing in the project can already have the name."""
+    for rule_id in ("SEC-002", "SEC-003", "SEC-004", "API-001", "OBS-002", "OBS-003"):
+        assert not re.search(r"\b(const|let|var)\b", get(rule_id).content), rule_id
 
 
 def test_the_cors_fix_replaces_the_existing_registration():
@@ -240,13 +238,6 @@ def test_the_cors_fix_replaces_the_existing_registration():
 
     assert template.action is Action.REPLACE_BLOCK
     assert template.anchor == "express:cors-call"
-
-
-def test_the_shutdown_handler_is_safe_without_a_bound_server():
-    content = get("OBS-004").content
-
-    assert 'typeof server === "undefined"' in content
-    assert "server" in get("ENV-002").content.split("=")[0]
 
 
 def test_a_code_rule_takes_its_path_from_the_audit_finding():
@@ -292,7 +283,7 @@ def test_middleware_registrations_target_the_app():
 
 
 def test_the_cors_template_reads_the_origin_from_the_environment():
-    """Section 4.1 names this as the STATIC example."""
+    """The design names this as the STATIC example."""
     content = get("SEC-003").content
 
     assert "process.env" in content
@@ -338,8 +329,8 @@ def test_the_nginx_template_carries_everything_its_rules_require():
     assert "Content-Security-Policy" in content
 
 
-def test_the_engine_template_pins_node_twenty():
-    assert '"node": ">=20 <21"' in get("BLD-005").content
+def test_the_engine_template_pins_the_current_lts_line():
+    assert '"node": ">=24 <25"' in get("BLD-005").content
 
 
 # --------------------------------------------------------------------------

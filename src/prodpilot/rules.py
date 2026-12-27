@@ -1,12 +1,12 @@
 """Rule schema and rule store for the audit engine.
 
-Scope is Phase 2 module 2.1. This module defines what a rule is and holds the
-frozen v1 rule definitions. It runs no checks and produces no fixes.
+This module defines what a rule is and holds the frozen v1 rule definitions. It
+runs no checks and produces no fixes.
 
-Section 4 of the Complete Solution Document states that every rule carries a
-rule_id, a domain, a priority, a scope, a check_type, a fix_type, and either a
-fix_template_id, an extraction_spec or a constraint_template depending on the
-fix type. That is exactly the shape declared here.
+The design states that every rule carries a rule_id, a domain, a priority, a
+scope, a check_type, a fix_type, and either a fix_template_id, an
+extraction_spec or a constraint_template depending on the fix type. That is
+exactly the shape declared here.
 
 The Domain and Priority vocabularies come from blueprint.py rather than being
 redefined, so a rule and the blueprint item it enforces cannot drift apart.
@@ -16,12 +16,13 @@ a one to one relationship that a reviewer can verify by eye.
 What is deliberately absent:
 
   Check execution.  AST parsing, file existence checking and entropy scanning
-  are modules 2.2 and 2.3. A rule declares which of the three applies to it and
-  nothing more.
+  are astchecks.py and filechecks.py. A rule declares which of the three
+  applies to it and nothing more.
 
   Fix content.  The template dictionary, the extraction routines and the
-  constraint templates are Phase 3. The reference fields here hold identifiers
-  that Phase 3 will resolve. They are slots, not implementations.
+  constraint templates live in templates.py, extraction.py and constraints.py.
+  The reference fields here hold identifiers that the fix loop resolves. They
+  are slots, not implementations.
 """
 
 from __future__ import annotations
@@ -41,9 +42,8 @@ from prodpilot.blueprint import (
 class Scope(str, Enum):
     """Whether a rule is decided by one file or by several.
 
-    Section 4 defines the two values. Scope matters to the Phase 3 loop, which
-    has to know whether a fix can be applied inside a single file or has to
-    reason across the project.
+    Scope matters to the fix loop, which has to know whether a fix can be
+    applied inside a single file or has to reason across the project.
     """
 
     FILE = "file"
@@ -51,9 +51,9 @@ class Scope(str, Enum):
 
 
 class CheckType(str, Enum):
-    """How a rule is evaluated, per Section 4.
+    """How a rule is evaluated, per the design.
 
-    Section 4 defines exactly three check types and this enum does not add a
+    The design defines exactly three check types and this enum does not add a
     fourth. The three are interpreted as follows.
 
     AST covers anything decided by parsing JavaScript into a syntax tree, which
@@ -69,7 +69,7 @@ class CheckType(str, Enum):
     "package.json pins the Node engine", which read file content rather than
     merely testing for presence.
 
-    That is a deliberate interpretation rather than a gap, and Section 4 sets
+    That is a deliberate interpretation rather than a gap, and the design sets
     the precedent itself. Its own P0 example, ".env.example missing", is written
     as a presence check but is only meaningful as a content check, since the
     matching blueprint requirement is that the file covers every environment key
@@ -81,11 +81,11 @@ class CheckType(str, Enum):
     Anything needing a JavaScript syntax tree is AST. Anything needing entropy
     analysis is ENTROPY_SCAN. Everything else is read as lines of text from a
     known configuration file, and that is FILE_EXISTENCE regardless of whether
-    the rule asks "is this file here" or "does this file say this". Module 2.3
-    implements both behaviours behind this single check type.
+    the rule asks "is this file here" or "does this file say this".
+    filechecks.py implements both behaviours behind this single check type.
 
-    Adding a fourth type would fork the vocabulary away from the Complete
-    Solution Document for no gain in what the checker actually has to do.
+    Adding a fourth type would fork the vocabulary away from the design for no
+    gain in what the checker actually has to do.
     """
 
     AST = "ast"
@@ -94,10 +94,10 @@ class CheckType(str, Enum):
 
 
 class FixType(str, Enum):
-    """The three fix classes from Section 4.1.
+    """The three fix classes from the design.
 
-    The values carry the hyphenated spelling used throughout the Complete
-    Solution Document so reports and documents agree without translation.
+    The values carry the hyphenated spelling used throughout the design so
+    reports and documents agree without translation.
     """
 
     STATIC = "STATIC"
@@ -131,10 +131,10 @@ class RuleDefinitionError(Exception):
 class Rule:
     """One production readiness rule.
 
-    rule_id is the stable public identifier, in the domain prefixed form used
-    by the fix instruction contract in Section 5.2. blueprint_item_id names the
-    requirement from module 1.2 that this rule enforces, so the audit engine can
-    report a failure against the blueprint without a second lookup table.
+    rule_id is the stable public identifier, in the domain prefixed form used by
+    the fix contract. blueprint_item_id names the requirement from blueprint.py
+    that this rule enforces, so the audit engine can report a failure against
+    the blueprint without a second lookup table.
     """
 
     rule_id: str
@@ -173,14 +173,14 @@ class Rule:
 
     @property
     def reference_value(self) -> str:
-        """The identifier Phase 3 will resolve to produce the fix."""
+        """The identifier the fix loop resolves to produce the fix."""
         return getattr(self, self.reference_field)
 
     @property
     def is_deterministic(self) -> bool:
         """True when no free-form authorship is involved in the fix.
 
-        Section 4.1 treats STATIC and DYNAMIC-PARAMETRIC as deterministic and
+        The design treats STATIC and DYNAMIC-PARAMETRIC as deterministic and
         DYNAMIC-DELEGATED as the only class carrying authorship variance. The
         proportion is reported as a measured fact, so it is computed rather than
         asserted.
@@ -268,7 +268,7 @@ NODE_EXPRESS_RULES: tuple[Rule, ...] = (
     _rule("BLD-004", "node.config.start_script", Stack.NODE_EXPRESS, BLD, P1, FILE, EXISTS, PARAM,
           "package.json must declare a start script that runs without a dev watcher", "ext.node.start_script"),
     _rule("BLD-005", "node.config.engine_pin", Stack.NODE_EXPRESS, BLD, P1, FILE, EXISTS, STATIC,
-          "package.json must pin the Node engine to 20 LTS", "tpl.node.engine_pin"),
+          "package.json must pin the Node engine to one supported LTS release line", "tpl.node.engine_pin"),
     _rule("BLD-006", "node.config.multistage_build", Stack.NODE_EXPRESS, BLD, P1, FILE, EXISTS, PARAM,
           "the Dockerfile must use a multi-stage build", "ext.node.multistage_build"),
     _rule("SEC-001", "node.config.non_root_user", Stack.NODE_EXPRESS, SEC, P0, FILE, EXISTS, STATIC,
@@ -306,7 +306,7 @@ NODE_EXPRESS_RULES: tuple[Rule, ...] = (
           "the process must expose monitoring hooks the hosting platform can scrape", "tpl.node.monitoring_hooks"),
     _rule("OBS-004", "node.code.graceful_shutdown", Stack.NODE_EXPRESS, OBS, P4, FILE, AST, STATIC,
           "SIGTERM must be handled so the server drains connections before exit", "tpl.node.graceful_shutdown"),
-    # GIT-003 is delegated even though it is not a structure rule. Section 4.1
+    # GIT-003 is delegated even though it is not a structure rule. The design
     # introduces DYNAMIC-DELEGATED with "structural rules such as the P3
     # domain", which names the common case as an example rather than fixing the
     # boundary at that domain. The test for delegation is whether the fix needs
@@ -370,7 +370,7 @@ REACT_VITE_RULES: tuple[Rule, ...] = (
           "the client router must handle unmatched routes with a catch all", "con.react.catch_all_route"),
     # GIT-007 is the React counterpart of GIT-003 and is delegated for the same
     # reason. See the comment on GIT-003 for why a git-hygiene rule qualifies
-    # for delegated treatment despite Section 4.1 framing that classification
+    # for delegated treatment despite the design keeping that classification
     # around structural rules.
     _rule("GIT-007", "react.history.no_committed_secrets", Stack.REACT_VITE, GIT, P5, CROSS, ENTROPY, DELEG,
           "no secret may appear anywhere in the committed Git history", "con.react.history_secret_removal"),
@@ -409,7 +409,7 @@ def get_rule(rule_id: str) -> Rule | None:
 def rules_by_priority(stack: Stack) -> tuple[Rule, ...]:
     """Return a stack's rules ordered P0 first.
 
-    The Phase 3 loop consumes audit output as a priority ordered queue, so the
+    The fix loop consumes audit output as a priority ordered queue, so the
     ordering is defined here once rather than at each call site. Rules of equal
     priority keep their declaration order, which follows the blueprint.
     """
@@ -420,8 +420,8 @@ def rules_by_priority(stack: Stack) -> tuple[Rule, ...]:
 def determinism_ratio() -> float:
     """Proportion of the ruleset that needs no free-form authorship.
 
-    Section 4.1 requires this to be a measured and reported fact rather than an
-    assumption, and Section 13 lists it as a success metric.
+    The design requires this to be a measured and reported fact rather than an
+    assumption, and the design lists it as a success metric.
     """
     if not ALL_RULES:
         return 0.0

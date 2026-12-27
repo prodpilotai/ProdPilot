@@ -1,9 +1,9 @@
-"""DYNAMIC-PARAMETRIC extraction tests for Phase 3 module 3.3.
+"""DYNAMIC-PARAMETRIC extraction tests for extraction.py.
 
 Two things carry the weight here. Every routine derives real values from a real
 fixture, and every routine that can be made ambiguous refuses to choose and says
-what it found instead. The second matters more: Section 4.1 requires ambiguity
-to be surfaced rather than guessed, and a wrong environment variable name would
+what it found instead. The second matters more: the design requires ambiguity to
+be surfaced rather than guessed, and a wrong environment variable name would
 produce a fix that satisfies its own checker while leaving the application
 broken.
 """
@@ -32,7 +32,6 @@ from prodpilot.extraction import (
     ExtractError,
     Source,
     covers,
-    driver,
     entry_point,
     extract,
     load,
@@ -93,7 +92,7 @@ def test_covers_answers_for_both_cases():
 
 
 # --------------------------------------------------------------------------
-# the naming routine Section 4.1 names as the example
+# the naming routine the design names as the example
 # --------------------------------------------------------------------------
 
 
@@ -146,13 +145,6 @@ def test_several_entry_points_refuse_to_pick_one():
     assert all(c.endswith(".js") for c in got.candidates)
 
 
-def test_two_database_drivers_refuse_to_pick_a_pool():
-    got = driver(src_for("amb_two_drivers"))
-
-    assert not got.ok
-    assert set(got.candidates) == {"mysql", "postgres"}
-
-
 def test_an_unnamed_secret_refuses_to_invent_a_key():
     """No binding means no name to derive, so nothing may be guessed."""
     got = extract(src_for("amb_unnamed_secret"), issue("SCR-002"))
@@ -161,19 +153,17 @@ def test_an_unnamed_secret_refuses_to_invent_a_key():
     assert "not bound to a named identifier" in got.reason
 
 
-def test_two_mount_roots_refuse_to_derive_one_prefix():
+def test_two_mount_roots_share_one_versioned_prefix():
+    """The prefix goes in front of every address, so nothing has to be chosen."""
     got = version_prefix(src_for("amb_two_roots"), issue("API-002"))
 
-    assert not got.ok
-    assert set(got.candidates) == {"/orders", "/billing"}
+    assert got.ok and got.values["prefix"] == "/v1"
 
 
 def test_a_refused_extraction_never_carries_values():
     for sample, rule_id in [
         ("amb_two_entries", "BLD-004"),
-        ("amb_two_drivers", "CON-002"),
         ("amb_unnamed_secret", "SCR-002"),
-        ("amb_two_roots", "API-002"),
     ]:
         got = extract(src_for(sample), issue(rule_id))
         assert not got.ok, rule_id
@@ -228,7 +218,7 @@ def test_a_version_prefix_is_derived_from_the_existing_mount():
     got = version_prefix(src_for("node_express_api"), issue("API-002"))
 
     assert got.ok
-    assert got.values["prefix"] == "/orders/v1"
+    assert got.values["prefix"] == "/v1"
 
 
 def test_the_env_template_lists_only_undeclared_keys():
@@ -257,7 +247,7 @@ def test_extraction_is_deterministic():
 
 
 # --------------------------------------------------------------------------
-# rendering the Section 5.2 contract
+# rendering the fix contract
 # --------------------------------------------------------------------------
 
 
@@ -268,7 +258,7 @@ def test_render_produces_every_contract_field():
 
     assert set(payload) == {
         "rule_id", "action", "file_path", "anchor", "content", "rationale", "constraint",
-        "packages", "env",
+        "packages", "env", "imports",
     }
     assert payload["rule_id"] == "BLD-001"
     assert payload["constraint"] == CONSTRAINT
@@ -279,7 +269,7 @@ def test_a_rendered_dockerfile_carries_the_projects_entry_point():
     rendered = render(src_for("node_express_api"), issue("BLD-001"))
 
     assert "src/server.js" in rendered.content
-    assert "node:24-alpine" in rendered.content
+    assert "FROM node:24 AS build" in rendered.content
     assert rendered.action is Action.CREATE_FILE
     assert rendered.file_path == "Dockerfile"
 
@@ -298,7 +288,7 @@ def test_content_follows_the_project_rather_than_a_fixed_template(tmp_path: Path
     other = render(src_for("node_express_api"), issue("BLD-001"))
 
     assert "lib/boot.js" in mine.content
-    assert "node:22-alpine" in mine.content
+    assert "FROM node:22 AS build" in mine.content
     assert mine.content != other.content
 
 
@@ -481,18 +471,13 @@ def test_no_parametric_fix_appends_a_bare_expression():
             assert shape.anchor != "file:end", rule_id
 
 
-def test_a_version_prefix_rewrites_the_line_that_mounts_the_route():
-    src = src_for("node_express_api")
-    got = version_prefix(src, issue("API-002"))
+def test_a_version_prefix_leaves_every_existing_address_alone():
+    """1.x renamed the first route, and whoever called it got a 404."""
+    rendered = render(src_for("node_express_api"), issue("API-002"))
 
-    rendered = render(src, issue("API-002"))
-
-    assert rendered.action is Action.REPLACE_BLOCK
+    assert rendered.action is Action.INSERT_AFTER
     assert rendered.anchor.startswith(LINE)
-    before = original("node_express_api", rendered.file_path, rendered.anchor)
-    assert got.values["current"] in before
-    assert "/orders/v1" in rendered.content
-    assert rendered.content.rstrip("\n") != before
+    assert 'app.use("/v1", (req, res, next) => app(req, res, next));' in rendered.content
 
 
 def test_a_moved_secret_never_travels_in_the_contract():
@@ -542,23 +527,21 @@ def test_a_literal_that_is_not_on_its_line_is_refused():
 
 
 # --------------------------------------------------------------------------
-# the install command follows the lockfile (module 7.3)
+# the install command follows the lockfile (the full-chain run)
 # --------------------------------------------------------------------------
 
 # Each place a contract writes an install command, on a sample where it extracts.
 INSTALL_SITES = [
     ("node_express_api", "BLD-001"),    # Node Dockerfile
     ("node_express_api", "BLD-003"),    # Node CI workflow
-    ("node_express_ready", "BLD-006"),  # Node multi-stage Dockerfile
     ("react_vite_app", "BLD-007"),      # React Dockerfile
     ("react_vite_app", "BLD-010"),      # React CI workflow
-    ("react_vite_ready", "BLD-012"),    # React build and serve stages
 ]
 
 
 @pytest.mark.parametrize("sample, rule_id", INSTALL_SITES)
 def test_a_project_with_no_lockfile_installs_with_npm_install(sample: str, rule_id: str):
-    """npm ci refuses without a package-lock.json, found by module 7.3's run."""
+    """npm ci refuses without a package-lock.json, found by the full-chain run."""
     src = src_for(sample)
     assert not src.locks
 
@@ -585,10 +568,11 @@ def test_a_package_lock_keeps_the_clean_install(sample: str, rule_id: str, tmp_p
 
 
 def test_the_react_images_can_start_as_their_unprivileged_user():
-    """Found by module 7.3: nginx could not start as nginx, its cache owned by root."""
-    from prodpilot.extraction import DOCKERFILE_REACT, STAGES_REACT
+    """Found by the full-chain run: nginx could not start as nginx, its cache owned
+    by root."""
+    from prodpilot.extraction import DOCKERFILE_REACT
 
-    for template in (DOCKERFILE_REACT, STAGES_REACT):
+    for template in (DOCKERFILE_REACT,):
         lines = template.splitlines()
         user = lines.index("USER nginx")
         assert "chown -R nginx:nginx /var/cache/nginx" in lines[user - 1]

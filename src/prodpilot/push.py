@@ -1,11 +1,11 @@
 """Git push, the fourth stage of ProdPush.
 
-Scope is Phase 6 module 6.4. Section 7 stage 4 states it: stage the
-ProdPilot-generated files, commit as 'chore: prodpilot production setup', push
-to origin main over token-based HTTPS, and handle auth failures explicitly.
+Stage 4 of the deploy: stage the ProdPilot-generated files, commit as 'chore:
+prodpilot production setup', push to origin main over token-based HTTPS, and
+handle auth failures explicitly.
 
 This module stages, commits and pushes. It creates no service and calls no
-deployment API. Those are 6.5 and 6.6.
+deployment API. Those are later stages.
 
 What actually gets staged
 -------------------------
@@ -13,7 +13,7 @@ Only the files ProdPilot itself generates, and the list is derived from the
 modules that generate them rather than written out here. Every STATIC template
 that creates a file carries its path, and every DYNAMIC-PARAMETRIC shape that
 creates a file carries its path, so GENERATED is the union of those two sets. If
-Phase 3 ever learns to generate another file, this list grows with it and
+the fix loop ever learns to generate another file, this list grows with it and
 nothing here needs editing.
 
 Staging the whole working tree would sweep up whatever else the developer had
@@ -24,11 +24,11 @@ Why the ignore state is checked rather than trusted
 ----------------------------------------------------
 git add refuses an ignored path on its own, but relying on that would mean this
 module has no opinion about the one file it most needs an opinion about. So
-every candidate is asked about explicitly through the same check module 6.2
+every candidate is asked about explicitly through the same check sealing.py
 uses, and an ignored path is skipped before git is asked to add it.
 
 .env.production is doubly protected. It is not in GENERATED, because no
-template or shape produces it, and module 6.2 refuses to write it at all unless
+template or shape produces it, and sealing.py refuses to write it at all unless
 the project already ignores it. A test asserts it is never staged.
 
 Why the token never reaches the repository
@@ -37,7 +37,7 @@ The push URL carries the token, and that URL is passed to git as an argument
 for one command rather than written into the remote configuration, so nothing
 persists it. Git can still echo a URL back inside an error message, so every
 string this module returns goes through scrub first. The token itself is read
-through module 1.3, the same way module 6.1 reads it, and is never logged.
+through config.py, the same way preflight.py reads it, and is never logged.
 """
 
 from __future__ import annotations
@@ -103,7 +103,7 @@ REASONS: tuple[tuple[Fail, tuple[str, ...]], ...] = (
 
 @dataclass(frozen=True)
 class Push:
-    """The result module 6.5 consumes before creating a service."""
+    """The result render.py consumes before creating a service."""
 
     project: str
     ok: bool
@@ -207,7 +207,7 @@ def authed(url: str, token: str) -> str:
 def local(remote: str) -> bool:
     """Whether a remote is a path on this machine rather than a server.
 
-    Section 7 requires token HTTPS for a real deployment, and module 6.1 has
+    The design requires token HTTPS for a real deployment, and preflight.py has
     already confirmed the origin is GitHub before this stage runs. A local
     remote is what a test pushes to, and it needs no token because there is no
     server to authenticate against.
@@ -247,8 +247,8 @@ def run(root: str | Path, token: str | None = None,
         message: str = MESSAGE, branch: str = BRANCH) -> Push:
     """Stage the generated files, commit them, and push over token HTTPS.
 
-    token defaults to the one module 1.3 stores, read the same way module 6.1
-    reads it. Never raises: module 6.5 reads the result to decide whether to
+    token defaults to the one config.py stores, read the same way preflight.py
+    reads it. Never raises: render.py reads the result to decide whether to
     create a service.
     """
     base = Path(root)

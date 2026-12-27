@@ -1,10 +1,11 @@
-"""Render provider and deploy monitor tests for Phase 6 modules 6.5 and 6.6.
+"""Render provider and deploy monitor tests for render.py and
+monitor.py.
 
 Nothing here reaches the network. The transport is injected and every response
 is built from the shapes Render's published API reference describes, so the
 tests exercise the real parsing without an API key and without an account.
 
-The clock is injected too. Section 7's fifteen second interval and ten minute
+The clock is injected too. The design's fifteen second interval and ten minute
 limit are what production uses, and a test that waited them out would take ten
 minutes to prove one branch.
 """
@@ -84,7 +85,7 @@ def provider(routes: dict[str, Reply] | None = None) -> tuple[Render, Api]:
 
 
 # --------------------------------------------------------------------------
-# the interface, which module 6.1 defined first
+# the interface, which preflight.py defined first
 # --------------------------------------------------------------------------
 
 
@@ -133,7 +134,7 @@ def test_the_key_is_read_through_module_1_3(tmp_path: Path, monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# 6.5, creating the service
+# creating the service
 # --------------------------------------------------------------------------
 
 
@@ -166,7 +167,7 @@ def test_the_create_request_carries_what_section_seven_names():
 
 
 def test_the_sealed_values_are_injected_through_the_api():
-    """Section 7 stage 5: through the API only, never committed."""
+    """Stage 5 of the deploy: through the API only, never committed."""
     made, api = provider()
     sealed = {"PORT": "3000", "STRIPE_KEY": "sk_live_value"}
 
@@ -252,7 +253,7 @@ def test_environment_values_can_be_replaced_later():
 
 
 # --------------------------------------------------------------------------
-# storing the three identifiers where module 1.3 reserved them
+# storing the three identifiers where config.py reserved them
 # --------------------------------------------------------------------------
 
 
@@ -277,12 +278,12 @@ def test_no_new_key_or_location_is_invented(tmp_path: Path):
 
 
 # --------------------------------------------------------------------------
-# 6.6, the eleven states Render actually reports
+# the eleven states Render actually reports
 # --------------------------------------------------------------------------
 
 
 def test_every_status_render_documents_is_mapped():
-    """Section 7 names three. Render reports eleven, and all are handled."""
+    """The design names three. Render reports eleven, and all are handled."""
     assert set(STATES) == {
         "created", "queued", "build_in_progress", "update_in_progress", "live",
         "deactivated", "build_failed", "update_failed", "canceled",
@@ -426,7 +427,7 @@ def test_a_failed_deploy_is_classified_by_module_6_3s_taxonomy():
 
 
 def test_the_taxonomy_is_imported_rather_than_restated():
-    """The categories and the patterns are defined once, in module 6.3."""
+    """The categories and the patterns are defined once, in buildtest.py."""
     source = Path(monitor.__file__).read_text(encoding="utf-8")
 
     assert "from prodpilot.buildtest import Fault, classify" in source
@@ -543,7 +544,7 @@ def test_a_provider_that_cannot_be_reached_is_an_error_not_a_failure():
 
 
 def test_the_monitor_takes_any_provider_not_just_render():
-    """Which is what module 6.9 will check across all of stage 5 to 8."""
+    """Which is what the provider check will check across all of stage 5 to 8."""
     import inspect
 
     params = list(inspect.signature(watch).parameters)
@@ -574,12 +575,12 @@ def test_no_provider_in_this_file_uses_the_real_transport():
 
 
 # --------------------------------------------------------------------------
-# pinning a commit and tearing a service down, both added for module 5.3
+# pinning a commit and tearing a service down, both added for labels.py
 # --------------------------------------------------------------------------
 
 
 def test_a_deploy_can_be_pinned_to_one_commit():
-    """Module 5.2 extracted its features from a pinned commit, so the label
+    """features.py extracted its features from a pinned commit, so the label
     has to describe the same code."""
     made, api = provider({"/deploys": reply(201, {"id": "dep-pinned"}),
                           "/owners": reply(200, OWNERS),
@@ -641,7 +642,7 @@ def test_a_commit_render_does_not_know_carries_render_s_own_words():
 
 
 def test_a_service_can_be_deleted():
-    """Module 5.3 creates one service per labelled repository and must leave
+    """labels.py creates one service per labelled repository and must leave
     none of them running."""
     made, api = provider({"/owners": reply(200, OWNERS),
                           "/services/srv-abc": Reply(204, b"")})
@@ -673,8 +674,8 @@ def test_a_created_service_asks_for_the_free_plan():
     """Render defaults a create call to 0.5c-512mb, which is billable.
 
     Leaving the plan out put every project ProdPilot deploys on a paid instance
-    that nobody asked for, and contradicted module 6.7, whose ninety second
-    probe window exists to absorb free tier cold starts.
+    that nobody asked for, and contradicted smoke.py, whose ninety second probe
+    window exists to absorb free tier cold starts.
     """
     made, api = provider()
 
@@ -699,8 +700,8 @@ def test_the_plan_travels_on_a_pinned_deploy_too():
 def test_the_live_url_is_read_from_where_render_actually_puts_it():
     """Render returns the address on serviceDetails, not on the service.
 
-    Reading the wrong key returned an empty string, which left module 6.7 with
-    nothing to probe and module 6.8 sealing an empty APP_URL.
+    Reading the wrong key returned an empty string, which left smoke.py with
+    nothing to probe and cicd.py sealing an empty APP_URL.
     """
     made, _ = provider()
 

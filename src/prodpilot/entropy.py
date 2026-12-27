@@ -1,7 +1,7 @@
 """Entropy scanning for hardcoded secrets.
 
-Scope is Phase 2 module 2.3. This module finds strings that look like
-credentials. It reports them and never edits anything.
+This module finds strings that look like credentials. It reports them and never
+edits anything.
 
 Method
 ------
@@ -17,14 +17,14 @@ Render among them. A string carrying one of these is a secret regardless of what
 its entropy measures, and these carry no false positives worth speaking of.
 
 The usual third signal, calling the provider to see whether a key is live, is
-not available here. Section 2 of the Complete Solution Document states that no
-external API is called at any point, so verification has to come from the two
-static signals plus the context a name gives.
+not available here. The design states that no external API is called at any
+point, so verification has to come from the two static signals plus the context
+a name gives.
 
 Failing closed
 --------------
 A candidate that scores near a threshold rather than clearly past it is still
-reported, marked as borderline. Section 4.1 requires ambiguous cases to be
+reported, marked as borderline. The design requires ambiguous cases to be
 surfaced rather than guessed, and silently dropping a borderline string would be
 guessing that it is safe. A reviewer can dismiss a false positive. Nobody can
 dismiss a secret that was never shown to them.
@@ -37,6 +37,7 @@ import math
 import re
 import subprocess
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -211,7 +212,7 @@ def scan_text(text: str, path: str) -> list[Hit]:
                     why += " assigned to a credential-shaped name"
                 hits.append(Hit(path, num, value, why, score, False))
             elif named and (near_b64 or near_hex):
-                # Reported rather than dropped. Section 4.1 requires an
+                # Reported rather than dropped. The design requires an
                 # ambiguous case to be surfaced instead of guessed.
                 seen.add((num, value))
                 hits.append(Hit(
@@ -236,7 +237,15 @@ def scan_file(path: str | Path, root: str | Path | None = None) -> list[Hit]:
     except (OSError, UnicodeDecodeError) as exc:
         logger.info("skipping %s during entropy scan: %s", p, exc)
         return []
-    return scan_text(text, name)
+    return list(_scanned(text, name))
+
+
+# More than the files of a large project: every audit reads them in the same order,
+# so with less room each file would be dropped just before it is asked for again.
+@lru_cache(maxsize=16384)
+def _scanned(text: str, name: str) -> tuple[Hit, ...]:
+    """scan_text for a file, kept while its text is the same."""
+    return tuple(scan_text(text, name))
 
 
 def scan_files(root: str | Path) -> list[Path]:
@@ -302,9 +311,15 @@ def scan_history(root: str | Path, limit: int = 200) -> list[Hit]:
     if proc.returncode != 0:
         raise HistoryUnavailable(f"git log failed: {proc.stderr.strip()[:200]}")
 
+    return list(_committed(proc.stdout))
+
+
+@lru_cache(maxsize=1)
+def _committed(log: str) -> tuple[Hit, ...]:
+    """The credentials in the lines a git log adds, kept while the log is the same."""
     hits: list[Hit] = []
     commit = "unknown"
-    for line in proc.stdout.splitlines():
+    for line in log.splitlines():
         if line.startswith("commit "):
             commit = line.split()[1][:8]
             continue
@@ -314,7 +329,7 @@ def scan_history(root: str | Path, limit: int = 200) -> list[Hit]:
             continue
         for hit in scan_text(line[1:], f"history:{commit}"):
             hits.append(Hit(hit.file, 0, hit.value, hit.reason, hit.entropy, hit.borderline))
-    return hits
+    return tuple(hits)
 
 
 class HistoryUnavailable(Exception):

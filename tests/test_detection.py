@@ -1,4 +1,4 @@
-"""Detection and blueprint tests for Phase 1 module 1.2.
+"""Detection and blueprint tests for detection.py and blueprint.py.
 
 Exercises detect_stack against the committed sample projects, against the two
 malformed manifest cases, and confirms each supported stack loads its own
@@ -160,7 +160,7 @@ def test_blueprints_cover_only_the_supported_stacks():
 
 
 def test_every_rule_domain_is_covered_or_declared_not_applicable():
-    """Section 4 lists nine domains. Each must be accounted for per stack.
+    """The design lists nine domains. Each must be accounted for per stack.
 
     Guards against a domain being silently dropped from a blueprint. A domain
     that cannot apply to a stack has to say so rather than just be absent.
@@ -175,7 +175,7 @@ def test_every_rule_domain_is_covered_or_declared_not_applicable():
 
 
 def test_every_priority_tier_is_represented_across_the_ruleset():
-    """P0 through P5 all exist in Section 4, so the blueprints must use them."""
+    """P0 through P5 all exist in the design, so the blueprints must use them."""
     used = {
         item.priority
         for blueprint in (NODE_EXPRESS_BLUEPRINT, REACT_VITE_BLUEPRINT)
@@ -185,13 +185,14 @@ def test_every_priority_tier_is_represented_across_the_ruleset():
 
 
 def test_ruleset_meets_the_declared_v1_size():
-    """Section 4 freezes v1 at 40 or more rules across the two stacks."""
+    """The design freezes v1 at 40 or more rules across the two stacks."""
     total = NODE_EXPRESS_BLUEPRINT.item_count + REACT_VITE_BLUEPRINT.item_count
     assert total >= 40
 
 
 def test_blueprint_item_ids_are_namespaced_by_stack():
-    """Phase 2 will key rules off item_id, so ids must not collide across stacks."""
+    """The audit will key rules off item_id, so ids must not collide across
+    stacks."""
     node_ids = {item.item_id for item in NODE_EXPRESS_BLUEPRINT.items}
     react_ids = {item.item_id for item in REACT_VITE_BLUEPRINT.items}
 

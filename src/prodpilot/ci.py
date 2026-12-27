@@ -31,6 +31,8 @@ import logging
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -147,8 +149,9 @@ def resolve(repo: Path, ref: str) -> str:
     raise CIError(f"the baseline ref {ref} does not name a commit in this repository")
 
 
-def audit_at(root: Path, ref: str) -> tuple[Report, str]:
-    """Audit the project as it was at ref, in a temporary worktree removed afterwards."""
+@contextmanager
+def checkout(root: Path, ref: str) -> Iterator[tuple[Path, str]]:
+    """The project as it was at ref, in a temporary worktree removed afterwards."""
     top = git(root, "rev-parse", "--show-toplevel")
     if top.returncode != 0 or not top.stdout.strip():
         raise CIError(f"--baseline needs a Git repository, and {root} is not inside one")
@@ -168,12 +171,18 @@ def audit_at(root: Path, ref: str) -> tuple[Report, str]:
         if not project.is_dir():
             raise CIError(f"{inner.as_posix() or '.'} does not exist at {ref}, so there is "
                           f"no baseline to compare with")
-        return audit.run(project), commit
+        yield project, commit
     except BaseException as exc:
         pending = exc
         raise
     finally:
         cleanup(repo, tree, holder, pending)
+
+
+def audit_at(root: Path, ref: str) -> tuple[Report, str]:
+    """Audit the project as it was at ref."""
+    with checkout(root, ref) as (project, commit):
+        return audit.run(project), commit
 
 
 def cleanup(repo: Path, tree: Path, holder: Path, pending: BaseException | None) -> None:

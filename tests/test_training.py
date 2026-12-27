@@ -1,4 +1,4 @@
-"""Training and serialisation tests for Phase 5 module 5.4.
+"""Training and serialisation tests for training.py.
 
 The data here is synthetic and small on purpose. These tests check that the
 module joins, splits, calibrates, chooses its threshold, evaluates and
@@ -66,7 +66,7 @@ def vector(seed: int, positive: bool) -> list[int]:
 
 
 def dataset(tmp_path: Path, positives: int, negatives: int) -> tuple[Path, Path]:
-    """A feature file and a label file that join on module 5.2's identity."""
+    """A feature file and a label file that join on features.py's identity."""
     rows, made = [], []
     for index in range(positives + negatives):
         good = index < positives
@@ -110,7 +110,7 @@ def test_every_row_carries_every_feature(tmp_path: Path):
 
 
 def test_a_feature_row_with_no_label_is_not_trained_on(tmp_path: Path):
-    """Module 5.3's join leaves it out, and this must not invent one."""
+    """labels.py's join leaves it out, and this must not invent one."""
     matrix, outcomes = dataset(tmp_path, positives=6, negatives=6)
     extra = {"name": "octo/unlabelled", "kind": "repo", "rule_id": "",
              "commit": "b" * 40, "score": 10, "values": vector(99, False)}
@@ -421,7 +421,7 @@ def test_the_confusion_cells_add_up_to_the_held_out_rows():
 
 
 # --------------------------------------------------------------------------
-# serialisation, and the metadata module 5.5 needs
+# serialisation, and the metadata scoring.py needs
 # --------------------------------------------------------------------------
 
 
@@ -438,7 +438,7 @@ def test_the_artifact_carries_the_feature_order(tmp_path: Path):
 
 
 def test_the_artifact_carries_the_threshold_and_how_it_was_made(tmp_path: Path):
-    """Module 5.5 judges every estimate against this threshold."""
+    """scoring.py judges every estimate against this threshold."""
     import joblib
 
     matrix, outcomes = dataset(tmp_path, positives=14, negatives=30)
@@ -478,7 +478,7 @@ def test_the_saved_model_still_predicts(tmp_path: Path):
 
 
 def test_the_saved_model_gives_a_probability(tmp_path: Path):
-    """Module 5.5 reads a calibrated probability, not a class."""
+    """scoring.py reads a calibrated probability, not a class."""
     import joblib
 
     matrix, outcomes = dataset(tmp_path, positives=14, negatives=30)

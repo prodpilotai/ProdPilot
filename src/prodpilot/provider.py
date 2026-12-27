@@ -1,15 +1,11 @@
 """The deployment provider interface ProdPush is built against.
 
-Scope is the interface only. Section 7.2 of the Complete Solution Document says
-Render is the only target in v1, but ProdPush is built against a small provider
-interface: deploy, poll_status, get_logs, set_env. Those four methods are
-defined here and nothing implements them yet.
+ProdPush is built against a small provider interface: deploy, poll_status,
+get_logs, set_env. Those four methods are defined here. Render, in render.py,
+is the provider that ships today.
 
-The Render implementation is modules 6.5 and 6.6. Module 6.9 later verifies that
-a second provider could be added as another implementation of these four
-methods rather than a rewrite, and the Implementation Phases document is
-explicit that this interface is designed alongside 6.1 rather than retrofitted
-once the Render code exists. That is the whole reason it is here today.
+A second provider is another implementation of these four methods rather than a
+rewrite of the pipeline.
 
 Why a Protocol rather than an abstract base class
 --------------------------------------------------
@@ -31,7 +27,7 @@ separately rather than trusting that.
 
 Why the types are real rather than dictionaries
 ------------------------------------------------
-The three small records below come straight from Section 7's own description of
+The three small records below come straight from the design's own description of
 stages 5 and 6: a service is created from a repository URL, a branch, a build
 command and a start command with environment variables injected through the API,
 and it returns a service id, a deploy id and a URL, after which the deploy is
@@ -53,8 +49,8 @@ from typing import Protocol, runtime_checkable
 class Status(str, Enum):
     """Where a deployment has got to.
 
-    The three states Section 7 stage 6 acts on: keep polling, proceed, or pull
-    the logs and classify the failure.
+    The three states stage 6 of the deploy acts on: keep polling, proceed, or
+    pull the logs and classify the failure.
     """
 
     BUILDING = "building"
@@ -66,9 +62,9 @@ class Status(str, Enum):
 class Service:
     """What a provider needs in order to create a service.
 
-    env carries the values from the sealed environment, which module 6.2
+    env carries the values from the sealed environment, which sealing.py
     produces. They travel through the provider API and are never committed,
-    which is the rule Section 7 stage 2 and stage 5 both state.
+    which is the rule stages 2 and 5 of the deploy both state.
     """
 
     name: str
@@ -93,8 +89,8 @@ class Service:
 class Deployment:
     """What a provider returns once a service exists.
 
-    The three identifiers Section 7 stage 5 says are stored locally, so a later
-    stage can poll, fetch logs, and smoke test without asking again.
+    The three identifiers stage 5 of the deploy says are stored locally, so a
+    later stage can poll, fetch logs, and smoke test without asking again.
     """
 
     service_id: str
@@ -106,8 +102,7 @@ class Deployment:
 class Provider(Protocol):
     """The four methods a deployment target has to offer.
 
-    Nothing implements this yet. Module 6.5 supplies deploy and set_env against
-    the Render API, and 6.6 supplies poll_status and get_logs.
+    render.py implements all four against the Render API.
     """
 
     def deploy(self, service: Service) -> Deployment:
@@ -127,8 +122,8 @@ class Provider(Protocol):
         ...
 
 
-# The four names, kept as data so module 6.9 can check the interface it is
-# meant to verify rather than restating it from the document.
+# The four names, kept as data so a test can check the interface without
+# restating it.
 METHODS = ("deploy", "poll_status", "get_logs", "set_env")
 
 

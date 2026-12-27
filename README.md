@@ -33,8 +33,8 @@ Vite** apps who want them deployed properly, not just deployed.
 - **Predictable changes.** 44 of the 50 rules come with an exact change for the
   agent to apply; only 6 ask it to write code, inside limits ProdPilot sets.
 - **A gate that asks whether it will really deploy.** A score of at least 90,
-  no critical failures, and an estimate from a model trained on 684 real Render
-  deployments.
+  no critical failures and a build that succeeds, beside an estimate from a model
+  trained on 684 real Render deployments.
 - **Deployment in one call.** Nine stages, from a local Docker build to a live,
   smoke tested Render service with a GitHub Actions pipeline. It stops at the
   first stage that fails and tells you why.
@@ -154,7 +154,7 @@ ProdPilot always says which condition failed. These are real messages:
 
 ```text
 score 89 but 1 critical rule(s) still fail: SEC-003
-score 99 meets the threshold, but the model estimates a 5% chance of deploying, below its operating point of 37%
+score 99 meets the threshold of 90 with no critical failures, but the project does not build: npm error Missing script: "build"
 build failed, missing dependency: npm error The `npm ci` command can only install with an existing package-lock.json or
 ```
 
@@ -219,7 +219,7 @@ flowchart LR
     A[Your project] --> B[Audit: 50 rules, score 0 to 100]
     B --> C[Fix loop: your agent applies, ProdPilot verifies]
     C --> B
-    C --> D{Gate: score 90 or more, no critical failure, model estimate}
+    C --> D{Gate: score 90 or more, no critical failure, builds}
     D -- refused --> C
     D -- cleared --> E[Deploy: 9 stages]
     E --> F[Live on Render, with CI/CD]
@@ -256,8 +256,8 @@ Report a vulnerability privately as described in [SECURITY.md](SECURITY.md).
   beside the workflow's; the workflow waits for the newer one.
 - Rolling back needs Render to still hold the earlier build, which it keeps for
   a limited number of recent deploys.
-- Generated files pin Node 24 unless the project declares a supported LTS line,
-  while rule BLD-005 still asks for a Node 20 pin; see
+- A project held to a Node release that is no longer supported gets no generated
+  image or workflow until its owner names a newer one; see
   [docs/node-versions.md](docs/node-versions.md).
 - Not yet observed on real services: a deploy started by an IDE agent, and
   `prodpilot connect` inside Cursor and Devin. The generated workflow has run on

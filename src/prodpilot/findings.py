@@ -1,9 +1,9 @@
 """The shape every check in the audit engine reports.
 
-Scope is Phase 2 module 2.4. Finding and Status began in astchecks because the
-AST checks were built first, and filechecks then imported them from there. That
-left the dependency running from the file checks to the AST checks, which is
-backwards: neither family depends on the other, and both depend on this.
+Finding and Status began in astchecks because the AST checks were built first,
+and filechecks then imported them from there. That left the dependency running
+from the file checks to the AST checks, which is backwards: neither family
+depends on the other, and both depend on this.
 
 Moving them here is deliberately non-breaking. astchecks re-exports both names,
 so existing imports keep working unchanged.

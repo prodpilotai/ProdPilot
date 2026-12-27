@@ -1,7 +1,7 @@
-"""Runtime integration tests for Phase 5 module 5.5.
+"""Runtime integration tests for scoring.py.
 
 The artifact under test is a real joblib file holding a real fitted estimator,
-written by module 5.4's own save. Mocking the model would test nothing that
+written by training.py's own save. Mocking the model would test nothing that
 matters here, since what this module does is load one safely and refuse when it
 cannot.
 """
@@ -37,7 +37,7 @@ def report():
 
 @pytest.fixture(scope="module")
 def artifact(tmp_path_factory, report) -> Path:
-    """A real model, trained and serialised through module 5.4's own code."""
+    """A real model, trained and serialised through training.py's own code."""
     import random
 
     ids = [r.rule_id for r in report.results]
@@ -290,7 +290,7 @@ def test_a_worse_project_scores_lower_than_a_better_one(wired, report):
 
 
 def test_the_bands_are_module_2_4s_and_not_restated(wired, report):
-    """Section 6 fixes the bands, and module 4.3 changes only the source."""
+    """The design fixes the bands, and gate.py changes only the source."""
     source = Path(scoring.__file__).read_text(encoding="utf-8")
 
     assert "Band" not in source.replace("bands", "")

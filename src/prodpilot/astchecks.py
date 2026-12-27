@@ -1,12 +1,12 @@
 """AST based rule checks for the audit engine.
 
-Scope is Phase 2 module 2.2. Every check here reads an ESTree tree and reports
-whether a rule holds. Nothing is fixed and nothing is scored. Fix generation is
-Phase 3 and score computation is module 2.4.
+Every check here reads an ESTree tree and reports whether a rule holds. Nothing
+is fixed and nothing is scored. Fixes come from the fix loop and the score from
+audit.py.
 
-Each check maps to a rule that already exists in the frozen store from module
-2.1, by rule_id, and only to rules whose check_type is ast. No rule is defined
-here.
+Each check maps to a rule that already exists in the frozen store from
+rules.py, by rule_id, and only to rules whose check_type is ast. No rule is
+defined here.
 
 Rules covered:
 
@@ -16,8 +16,8 @@ Rules covered:
   STR-001  database calls kept out of controllers
   STR-002  route handlers delegate instead of holding logic
 
-Section 4 lists middleware ordering as a concern but defines no rule of its own
-for it. Ordering is carried by the two rules where it actually matters in
+The design lists middleware ordering as a concern but defines no rule of its
+own for it. Ordering is carried by the two rules where it actually matters in
 Express: helmet has to come before the routes it protects (SEC-002), and the
 error handler has to come after them or it never runs (API-003). Both checks
 below assert position, not just presence.
@@ -33,12 +33,12 @@ from pathlib import Path
 from prodpilot.findings import Finding, Status
 from prodpilot.jsparse import (
     Tree,
-    calls,
     find,
     imports,
     line_of,
     name_of,
     parse_file,
+    parse_files,
     walk,
 )
 
@@ -63,6 +63,22 @@ DB_OBJECTS = frozenset({"db", "prisma", "knex", "pool", "client", "connection", 
 SKIP_DIRS = frozenset({"node_modules", "dist", "build", ".git", "coverage", ".next"})
 JS_SUFFIXES = frozenset({".js", ".jsx", ".mjs", ".cjs"})
 
+# Code that never runs in production. A finding there is not a readiness
+# problem, and a fix there breaks the project's own tests or its examples.
+ASIDE_DIRS = frozenset({
+    "test", "tests", "__tests__", "__mocks__", "_mocks_", "mocks", "spec", "specs", "e2e", "cypress", "fixtures",
+    "__fixtures__", "example", "examples", "demo", "demos", "benchmark", "benchmarks", "docs",
+    # served to browsers as it is, or somebody else's code
+    "public", "vendor", "bower_components",
+})
+ASIDE_FILE = re.compile(r"(\.|-|_)(test|tests|spec|stories|bench)\.[a-z]+$|^(test|tests)\.[a-z]+$|[.-]min\.[a-z]+$", re.I)
+
+
+def set_aside(parts: tuple[str, ...]) -> bool:
+    """Whether a path inside a project is a test, an example or build output."""
+    return (any(p in SKIP_DIRS or p.lower() in ASIDE_DIRS for p in parts[:-1])
+            or bool(parts and ASIDE_FILE.search(parts[-1])))
+
 
 # --------------------------------------------------------------------------
 # shared helpers
@@ -76,10 +92,22 @@ def js_files(root: str | Path) -> list[Path]:
     for path in base.rglob("*"):
         if path.suffix not in JS_SUFFIXES or not path.is_file():
             continue
-        if any(part in SKIP_DIRS for part in path.parts):
+        if set_aside(path.relative_to(base).parts) or bundled(path):
             continue
         out.append(path)
     return sorted(out)
+
+
+def bundled(path: Path) -> bool:
+    """Whether a file is a tool's output rather than source: large, and with
+    lines no person writes."""
+    try:
+        if path.stat().st_size < 50_000:
+            return False
+        data = path.read_bytes()
+    except OSError:
+        return False
+    return len(data) / (data.count(b"\n") + 1) > 300
 
 
 def rel(path: str | Path, root: str | Path) -> str:
@@ -104,10 +132,211 @@ def routes(tree: Tree) -> list[dict]:
             continue
         # app.use is middleware, not a route, and app.all is. Distinguish by
         # whether a path literal leads the arguments.
+        # Reading a setting, app.get("port"), and an outgoing request,
+        # axios.get("https://..."), have the same shape and are neither.
         args = node.get("arguments") or []
-        if args and args[0].get("type") == "Literal" and isinstance(args[0].get("value"), str):
+        if len(args) > 1 and any(str(p).startswith(("/", "*")) or p == "" for p in paths_of(args[0])):
             out.append(node)
     return out
+
+
+def paths_of(node: dict | None) -> list[str]:
+    """The path literals a registration names, one or a list of them."""
+    node = node or {}
+    items = node.get("elements") or [] if node.get("type") == "ArrayExpression" else [node]
+    return [n["value"] for n in items
+            if n and n.get("type") == "Literal" and isinstance(n.get("value"), str)]
+
+
+def loaded(tree: Tree, package: str) -> set[str]:
+    """The names a file gives to a package it loads."""
+    names: set[str] = set()
+    for node in walk(tree.ast):
+        if node.get("type") == "ImportDeclaration" and (node.get("source") or {}).get("value") == package:
+            names |= {(x.get("local") or {}).get("name") for x in node.get("specifiers") or []}
+        elif node.get("type") == "VariableDeclarator" and requires(node.get("init"), package):
+            names.add((node.get("id") or {}).get("name"))
+    return names - {None}
+
+
+def requires(node: dict | None, package: str) -> bool:
+    args = (node or {}).get("arguments") or []
+    return (name_of((node or {}).get("callee")) == "require" and (node or {}).get("type") == "CallExpression"
+            and (node["callee"] or {}).get("type") == "Identifier"
+            and bool(args) and args[0].get("value") == package)
+
+
+def names_helmet(call: dict) -> bool:
+    """Whether a middleware registration registers helmet or one of its parts."""
+    if ((call.get("callee") or {}).get("property") or {}).get("name") != "use":
+        return False
+    return any("helmet" in str(n.get("name") or n.get("value") or "").lower()
+               for a in call.get("arguments") or [] for n in walk(a)
+               if n.get("type") in ("Identifier", "Literal"))
+
+
+# The two parts of helmet that other rules' fixes add. On their own they leave out
+# every header SEC-002 is about.
+PARTS = ("contentSecurityPolicy", "hsts")
+
+
+def is_helmet(call: dict) -> bool:
+    """Whether a middleware registration registers helmet itself."""
+    if not names_helmet(call):
+        return False
+    return not all(((a.get("callee") or {}).get("property") or {}).get("name") in PARTS
+                   for a in call.get("arguments") or [])
+
+
+ROUTERS = re.compile(r"rout|controller|(?<![a-z])api(?![a-z])", re.I)
+
+
+def mounts(tree: Tree) -> list[dict]:
+    """Registrations that hand requests to routes kept elsewhere.
+
+    app.use("/users", users), app.use(router) and require("./routes")(app). An
+    application made only of these serves routes as much as one that defines them.
+    Something mounted on no path counts only when its name says it is a router,
+    since middleware is registered in the same way.
+    """
+    said = {}
+    for node in walk(tree.ast):
+        if (node.get("type") == "VariableDeclarator" and (node.get("id") or {}).get("type") == "Identifier"
+                and (node.get("init") or {}).get("type") in ("CallExpression", "MemberExpression", "Identifier")):
+            said[node["id"]["name"]] = words(node.get("init"))
+        elif node.get("type") == "ImportDeclaration":
+            for spec in node.get("specifiers") or []:
+                said[(spec.get("local") or {}).get("name")] = str((node.get("source") or {}).get("value"))
+    apps = {name for name, text in said.items() if text == "express"}
+
+    def router(node: dict) -> bool:
+        text = words(node)
+        return bool(ROUTERS.search(f"{text} {said.get(node.get('name'), '')}"))
+
+    out = []
+    for node in walk(tree.ast):
+        if node.get("type") != "CallExpression":
+            continue
+        callee, args = node.get("callee") or {}, node.get("arguments") or []
+        if callee.get("type") == "MemberExpression" and (callee.get("property") or {}).get("name") == "use":
+            pathed = bool(args) and any(p.startswith("/") for p in paths_of(args[0]))
+            for arg in args[1:] if pathed else args:
+                if "static" in words(arg).split() or arg.get("params") is not None:
+                    continue
+                if pathed or router(arg):
+                    out.append(node)
+                    break
+        elif (callee.get("type") in ("Identifier", "CallExpression") and router(callee)
+              and any(a.get("type") == "Identifier" and a["name"] in apps for a in args)):
+            out.append(node)
+    return out
+
+
+def words(node: dict | None) -> str:
+    """The names and strings inside an expression, apart from the word require."""
+    return " ".join(str(n.get("name") or n.get("value") or "") for n in walk(node or {})
+                    if n.get("type") in ("Identifier", "Literal") and n.get("name") != "require")
+
+
+def served(tree: Tree) -> list[dict]:
+    """Everything that answers requests: routes defined here and routers mounted here."""
+    return routes(tree) + mounts(tree)
+
+
+def cors_calls(tree: Tree) -> list[dict]:
+    """Calls that build the cors middleware, however the package is loaded."""
+    names = loaded(tree, "cors") | {"cors"}
+    return [n for n in walk(tree.ast) if n.get("type") == "CallExpression"
+            and (requires(n.get("callee"), "cors")
+                 or ((n.get("callee") or {}).get("type") == "Identifier" and n["callee"]["name"] in names))]
+
+
+def cors_fault(tree: Tree, call: dict) -> str | None:
+    """What is wrong with one CORS configuration, or None."""
+    args = call.get("arguments") or []
+    if not args:
+        return "cors() is called with no options, which allows every origin"
+    options = args[0]
+    if options.get("type") == "Identifier":
+        options = declared(tree, options) or options
+    if env_ref(options) and options.get("type") != "ObjectExpression":
+        return None
+    origin = next((p.get("value") for p in options.get("properties") or []
+                   if (p.get("key") or {}).get("name") == "origin"), None)
+    if origin is None:
+        return "the CORS options set no origin"
+    if origin.get("type") == "Literal" and origin.get("value") == "*":
+        return "the CORS origin is the wildcard"
+    if not env_ref(origin) and not env_ref(declared(tree, origin)):
+        return "the CORS origin is hardcoded rather than read from the environment"
+    return None
+
+
+def error_handlers(tree: Tree) -> list[dict]:
+    """Registrations of an error handler: a function of four arguments, written
+    in place or named, or an imported one whose name says what it is."""
+    functions = {(n.get("id") or {}).get("name"): n for n in walk(tree.ast)
+                 if n.get("type") == "FunctionDeclaration"}
+    out = []
+    for call in uses(tree):
+        for arg in call.get("arguments") or []:
+            fn = arg
+            if arg.get("type") == "Identifier":
+                fn = functions.get(arg["name"]) or declared(tree, arg) or arg
+            if fn.get("params") is not None:
+                if len(fn["params"]) == 4:
+                    out.append(call)
+                    break
+                continue
+            said = " ".join(str(n.get("name") or n.get("value") or "") for n in walk(arg)
+                            if n.get("type") in ("Identifier", "Literal"))
+            if re.search(r"err(or)?s?(?![a-z])", re.sub(r"([A-Z])", r" \1", said).lower().replace("not found", "")):
+                out.append(call)
+                break
+    return out
+
+
+SERVERS = ("createServer", "createSecureServer", "Server", "listen")
+
+
+def listens(tree: Tree) -> list[dict]:
+    """Calls that start an HTTP server. A socket library attached to a server
+    that already exists has the same method name and is not one."""
+    out = []
+    for node in walk(tree.ast):
+        callee = node.get("callee") or {}
+        if (node.get("type") != "CallExpression" or callee.get("type") != "MemberExpression"
+                or (callee.get("property") or {}).get("name") != "listen"):
+            continue
+        args = node.get("arguments") or []
+        given = declared(tree, args[0]) if args else None
+        if given is not None and (name_of(given) or "").split(".")[-1] in SERVERS:
+            continue
+        said = " ".join(str(n.get("name") or n.get("value") or "") for n in walk(callee.get("object")))
+        if re.search(r"\b(io|sockets?|socket\.io|sockjs|keyboard|history)\b", said, re.I):
+            continue
+        out.append(node)
+    return out
+
+
+def port_from_env(tree: Tree, call: dict) -> bool:
+    """Whether a server's port comes from the environment, followed through the
+    variable or the Express setting it was put in."""
+    args = call.get("arguments") or []
+    if not args:
+        return False
+    if env_ref(args[0]) or env_ref(declared(tree, args[0])):
+        return True
+    where = args[0]
+    if where.get("type") == "ObjectExpression":
+        return any(env_ref(declared(tree, p.get("value"))) for p in where.get("properties") or [])
+    inner = where.get("arguments") or []
+    if (name_of(where.get("callee")) or "").endswith(".get") and inner:
+        return any((name_of(n.get("callee")) or "").endswith(".set") and len(n.get("arguments") or []) > 1
+                   and n["arguments"][0].get("value") == inner[0].get("value")
+                   and (env_ref(n["arguments"][1]) or env_ref(declared(tree, n["arguments"][1])))
+                   for n in walk(tree.ast) if n.get("type") == "CallExpression")
+    return False
 
 
 def uses(tree: Tree) -> list[dict]:
@@ -233,9 +462,8 @@ def check_helmet(tree: Tree, path: str) -> Finding:
         return Finding(rule, Status.SKIPPED, path, None,
                        "this file does not build the Express app")
 
-    helmet_uses = [u for u in uses(tree) if "helmet" in (str(name_of(u)) + str(
-        [name_of(a) for a in (u.get("arguments") or [])]))]
-    route_calls = routes(tree)
+    helmet_uses = [u for u in uses(tree) if is_helmet(u)]
+    route_calls = served(tree)
 
     if not route_calls and not helmet_uses:
         return Finding(rule, Status.SKIPPED, path, None, "no routes or middleware here")
@@ -263,29 +491,14 @@ def check_cors(tree: Tree, path: str) -> Finding:
         return Finding(rule, Status.SKIPPED, path, None,
                        "this file does not build the Express app")
 
-    cors_calls = calls(tree, "cors")
-    if not cors_calls:
+    found = cors_calls(tree)
+    if not found:
         return Finding(rule, Status.FAIL, path, None, "CORS is never configured")
-
-    for call in cors_calls:
-        args = call.get("arguments") or []
-        line = line_of(call)
-        if not args:
-            return Finding(rule, Status.FAIL, path, line,
-                           "cors() is called with no options, which allows every origin")
-        origin = None
-        for prop in (args[0].get("properties") or []):
-            if (prop.get("key") or {}).get("name") == "origin":
-                origin = prop.get("value")
-                break
-        if origin is None:
-            return Finding(rule, Status.FAIL, path, line, "the CORS options set no origin")
-        if origin.get("type") == "Literal" and origin.get("value") == "*":
-            return Finding(rule, Status.FAIL, path, line, "the CORS origin is the wildcard")
-        if not env_ref(origin):
-            return Finding(rule, Status.FAIL, path, line,
-                           "the CORS origin is hardcoded rather than read from the environment")
-    return Finding(rule, Status.PASS, path, line_of(cors_calls[0]),
+    for call in found:
+        fault = cors_fault(tree, call)
+        if fault:
+            return Finding(rule, Status.FAIL, path, line_of(call), fault)
+    return Finding(rule, Status.PASS, path, line_of(found[0]),
                    "the CORS origin is read from the environment")
 
 
@@ -304,15 +517,11 @@ def check_error_mw(tree: Tree, path: str) -> Finding:
         return Finding(rule, Status.SKIPPED, path, None,
                        "this file does not build the Express app")
 
-    route_calls = routes(tree)
+    handlers_found = error_handlers(tree)
+    handling = {id(h) for h in handlers_found}
+    route_calls = [c for c in served(tree) if id(c) not in handling]
     if not route_calls:
         return Finding(rule, Status.SKIPPED, path, None, "no routes defined in this file")
-
-    handlers_found = []
-    for call in uses(tree):
-        for fn in handlers(call):
-            if len(fn.get("params") or []) == 4:
-                handlers_found.append(call)
 
     if not handlers_found:
         return Finding(rule, Status.FAIL, path, first_line(route_calls),
@@ -321,7 +530,8 @@ def check_error_mw(tree: Tree, path: str) -> Finding:
     last_route = max(
         (line_of(r) for r in route_calls if line_of(r) is not None), default=None
     )
-    handler_line = first_line(handlers_found)
+    # The last one counts: Express hands an error to the handlers after it.
+    handler_line = max((line_of(h) or 0 for h in handlers_found), default=None)
     if last_route is not None and handler_line is not None and handler_line < last_route:
         return Finding(rule, Status.FAIL, path, handler_line,
                        f"the error handler is registered at line {handler_line}, before the "
@@ -496,8 +706,8 @@ def declared(tree: Tree, node: dict | None) -> dict | None:
     """The value a plain variable was declared with, or None.
 
     Lets ENV-002 follow `const port = process.env.PORT || 3000` into
-    `app.listen(port)`, the common way to write it, which module 7.3's
-    full-chain run found failing as though the port were not read at all.
+    `app.listen(port)`, the common way to write it, which the full-chain run
+    found failing as though the port were not read at all.
     """
     if not node or node.get("type") != "Identifier":
         return None
@@ -514,43 +724,70 @@ def check_port(tree: Tree, path: str) -> Finding:
     if not tree.ok:
         return Finding(rule, Status.UNPARSED, path, tree.line, tree.error or "parse failed")
 
-    listens = [n for n in walk(tree.ast)
-               if n.get("type") == "CallExpression"
-               and (name_of(n.get("callee")) or "").endswith(".listen")]
-    if not listens:
+    found = listens(tree)
+    if not found:
         return Finding(rule, Status.SKIPPED, path, None, "this file starts no server")
 
-    for call in listens:
-        args = call.get("arguments") or []
-        if not args:
+    for call in found:
+        if port_from_env(tree, call):
             continue
-        if env_ref(args[0]) or env_ref(declared(tree, args[0])):
-            return Finding(rule, Status.PASS, path, line_of(call),
-                           "the port is read from the environment")
-        if args[0].get("type") == "Literal":
+        args = call.get("arguments") or []
+        if args and args[0].get("type") == "Literal":
             return Finding(rule, Status.FAIL, path, line_of(call),
                            f"the port is hardcoded as {args[0].get('value')}")
-    return Finding(rule, Status.FAIL, path, line_of(listens[0]),
-                   "the listening port does not come from the environment")
+        return Finding(rule, Status.FAIL, path, line_of(call),
+                       "the listening port does not come from the environment")
+    return Finding(rule, Status.PASS, path, line_of(found[0]),
+                   "the port is read from the environment")
 
 
-DB_CONNECTS = ("mongoose.connect", "createConnection", "createPool", "connect")
+DB_CONNECTS = ("createConnection", "createPool", "connect")
 POOL_NAMES = ("Pool", "createPool", "poolSize", "maxPoolSize", "connectionLimit", "max")
+DB_PACKAGES = ("mongoose", "mongodb", "pg", "mysql", "mysql2", "mysql2/promise", "sequelize", "monk")
+# These drivers keep a pool of their own, so one client already is one.
+POOLED = ("mongoose", "mongodb", "sequelize", "monk")
 
 
 def db_connects(tree: Tree) -> list[dict]:
-    """Calls that open a database connection."""
+    """Calls that open a database connection, in a file that loads a driver.
+
+    connect is also what a message broker, a socket and a React component use,
+    so without a driver in the file it says nothing about a database.
+    """
+    if not any(m in DB_PACKAGES for m in imports(tree)):
+        return []
     out = []
     for node in walk(tree.ast):
-        if node.get("type") == "NewExpression":
-            if (name_of(node.get("callee")) or "") in ("Pool", "Client", "Sequelize"):
-                out.append(node)
-            continue
-        if node.get("type") != "CallExpression":
-            continue
         dotted = name_of(node.get("callee")) or ""
-        if any(dotted == c or dotted.endswith("." + c) for c in DB_CONNECTS):
+        last = dotted.split(".")[-1]
+        args = node.get("arguments") or []
+        if node.get("type") == "NewExpression":
+            if last in ("Pool", "Client", "Sequelize", "MongoClient"):
+                out.append(node)
+        elif node.get("type") == "CallExpression" and last in DB_CONNECTS:
+            # client.connect(callback) opens what was configured elsewhere.
+            if last == "connect" and (not args or args[0].get("params") is not None):
+                continue
             out.append(node)
+    return out
+
+
+def connection_literals(tree: Tree, call: dict) -> list[dict]:
+    """String literals that say where a connection goes, followed through one
+    variable: a URL, or the user and password in a list of options."""
+    out = []
+    for arg in call.get("arguments") or []:
+        values = [arg, declared(tree, arg)]
+        for node in values:
+            if node is None or env_ref(node):
+                continue
+            if node.get("type") == "Literal" and "://" in str(node.get("value")):
+                out.append(node)
+            for prop in node.get("properties") or []:
+                key, value = (prop.get("key") or {}).get("name"), prop.get("value") or {}
+                if (key in ("password", "user", "username", "uri", "url", "connectionString")
+                        and value.get("type") == "Literal" and value.get("value")):
+                    out.append(value)
     return out
 
 
@@ -565,21 +802,16 @@ def check_db_env(tree: Tree, path: str) -> Finding:
         return Finding(rule, Status.SKIPPED, path, None, "this file opens no database connection")
 
     for call in conns:
+        for node in connection_literals(tree, call):
+            what = ("the connection string is written in source"
+                    if "://" in str(node["value"]) else "a database login is written in source")
+            return Finding(rule, Status.FAIL, path, line_of(node), what)
         for text in strings(call):
             if "://" in text and "@" in text:
                 return Finding(rule, Status.FAIL, path, line_of(call),
                                "the connection string carries inline credentials")
-        for arg in call.get("arguments") or []:
-            for prop in (arg.get("properties") or []):
-                key = (prop.get("key") or {}).get("name")
-                if key in ("password", "user", "username") and not env_ref(prop.get("value")):
-                    return Finding(rule, Status.FAIL, path, line_of(call),
-                                   f"{key} is hardcoded rather than read from the environment")
-    if any(env_ref(c) for c in conns):
-        return Finding(rule, Status.PASS, path, line_of(conns[0]),
-                       "database credentials are read from the environment")
-    return Finding(rule, Status.FAIL, path, line_of(conns[0]),
-                   "the connection does not read credentials from the environment")
+    return Finding(rule, Status.PASS, path, line_of(conns[0]),
+                   "no database address or login is written in this file")
 
 
 def check_pool(tree: Tree, path: str) -> Finding:
@@ -591,18 +823,14 @@ def check_pool(tree: Tree, path: str) -> Finding:
     conns = db_connects(tree)
     if not conns:
         return Finding(rule, Status.SKIPPED, path, None, "this file opens no database connection")
+    if uses_pkg(tree, *POOLED):
+        return Finding(rule, Status.PASS, path, None, "the driver pools connections by default")
 
-    dotted = {name_of(n) for n in walk(tree.ast)}
-    keys = {(p.get("key") or {}).get("name")
-            for n in walk(tree.ast) if n.get("type") == "ObjectExpression"
-            for p in (n.get("properties") or [])}
-    # mongoose pools by default, so its presence satisfies the rule.
-    if uses_pkg(tree, "mongoose"):
-        return Finding(rule, Status.PASS, path, None, "mongoose pools connections by default")
-    if any(n in dotted for n in ("Pool", "createPool")) or (set(POOL_NAMES) & keys):
+    names = {(name_of(n.get("callee")) or "").split(".")[-1] for n in conns}
+    if names & {"Pool", "createPool"}:
         return Finding(rule, Status.PASS, path, None, "a connection pool is configured")
     return Finding(rule, Status.FAIL, path, line_of(conns[0]),
-                   "a single client is opened with no pool, so every request pays a new connection")
+                   "a single client is opened with no pool, so every request shares one connection")
 
 
 def check_rate_limit(tree: Tree, path: str) -> Finding:
@@ -630,16 +858,16 @@ def check_health(tree: Tree, path: str) -> Finding:
     if not is_app(tree):
         return Finding(rule, Status.SKIPPED, path, None, "this file does not build the Express app")
 
-    route_calls = routes(tree)
+    route_calls = served(tree)
     if not route_calls:
         return Finding(rule, Status.SKIPPED, path, None, "no routes defined in this file")
 
     for call in route_calls:
         args = call.get("arguments") or []
-        target = str(args[0].get("value", "")).lower() if args else ""
-        if any(word in target for word in ("health", "healthz", "readyz", "livez")):
+        target = str(args[0].get("value") or args[0].get("name") or "") if args else ""
+        if any(word in target.lower() for word in ("health", "healthz", "readyz", "livez")):
             return Finding(rule, Status.PASS, path, line_of(call),
-                           f"a health endpoint is exposed at {args[0].get('value')}")
+                           f"a health endpoint is exposed at {target}")
     return Finding(rule, Status.FAIL, path, first_line(route_calls),
                    "no health endpoint, so the platform cannot tell whether the service is up")
 
@@ -695,11 +923,11 @@ def check_sigterm(tree: Tree, path: str) -> Finding:
     rule = "OBS-004"
     if not tree.ok:
         return Finding(rule, Status.UNPARSED, path, tree.line, tree.error or "parse failed")
-    if not is_app(tree):
-        return Finding(rule, Status.SKIPPED, path, None, "this file does not build the Express app")
+    if not listens(tree):
+        return Finding(rule, Status.SKIPPED, path, None, "this file starts no server")
 
     for node in walk(tree.ast):
-        if name_of(node.get("callee")) != "process.on":
+        if name_of(node.get("callee")) not in ("process.on", "process.once"):
             continue
         args = node.get("arguments") or []
         if args and str(args[0].get("value", "")).upper() == "SIGTERM":
@@ -797,7 +1025,8 @@ def declared_keys(text: str | None) -> set[str]:
 def load_sources(root: str | Path) -> Sources:
     """Parse every JavaScript file in a project once."""
     base = Path(root)
-    trees = tuple((rel(p, base), parse_file(p)) for p in js_files(base))
+    files = js_files(base)
+    trees = tuple((rel(p, base), tree) for p, tree in zip(files, parse_files(files), strict=True))
     return Sources(root=base, trees=trees, env_example=read_env(base))
 
 
@@ -843,26 +1072,92 @@ def check_env_vite(src: Sources, rule: str) -> Finding:
 HOST_RE = re.compile(r"https?://(?!localhost|127\.0\.0\.1|0\.0\.0\.0)[A-Za-z0-9.\-]+")
 
 
+REQUESTS = re.compile(r"^(window\.|globalThis\.)?(fetch|axios|ky|got|superagent|request|\$|jQuery)(\.\w+)*$")
+CHANNELS = ("WebSocket", "EventSource", "Request")
+BACKEND = re.compile(r"(api|backend|server|base|service|graphql|endpoint|socket|ws)_?\w*(url|uri|host|endpoint|origin|root|address)"
+                     r"|^(base_?url|endpoint|api|backend|server|host)$", re.I)
+
+
+def host_text(node: dict | None) -> str | None:
+    """The address a literal holds, or the literal start of a template."""
+    node = node or {}
+    if node.get("type") == "Literal":
+        text = node.get("value")
+    elif node.get("type") == "TemplateLiteral" and node.get("quasis"):
+        text = (node["quasis"][0].get("value") or {}).get("cooked")
+    else:
+        return None
+    return text if isinstance(text, str) and HOST_RE.match(text) else None
+
+
+def request_targets(tree: Tree) -> list[dict]:
+    """Literal addresses that requests are sent to, directly or through a name."""
+    out: list[dict] = []
+    named: set[str] = set()
+
+    def take(node: dict | None) -> None:
+        node = node or {}
+        if host_text(node):
+            out.append(node)
+        elif node.get("type") == "Identifier":
+            named.add(node["name"])
+        elif node.get("type") == "TemplateLiteral":
+            quasis, inner = node.get("quasis") or [], node.get("expressions") or []
+            if inner and quasis and not (quasis[0].get("value") or {}).get("cooked"):
+                take(inner[0])
+        elif node.get("type") == "BinaryExpression" and node.get("operator") == "+":
+            take(node.get("left"))
+        elif node.get("type") == "ObjectExpression":
+            for prop in node.get("properties") or []:
+                if (prop.get("key") or {}).get("name") in ("url", "baseURL"):
+                    take(prop.get("value"))
+
+    for node in walk(tree.ast):
+        args = node.get("arguments") or []
+        dotted = name_of(node.get("callee")) or ""
+        if node.get("type") == "CallExpression" and REQUESTS.match(dotted):
+            for arg in args[:2]:
+                take(arg)
+        elif node.get("type") == "CallExpression" and dotted.endswith(".open") and len(args) > 1:
+            take(args[1])
+        elif node.get("type") == "NewExpression" and dotted.split(".")[-1] in CHANNELS and args:
+            take(args[0])
+    return out + [value for name, value in named_hosts(tree) if name in named and value not in out]
+
+
+def named_hosts(tree: Tree) -> list[tuple[str, dict]]:
+    """Every name or key bound to a literal address."""
+    out = []
+    for node in walk(tree.ast):
+        if node.get("type") == "VariableDeclarator":
+            pair = (node.get("id") or {}).get("name"), node.get("init")
+        elif node.get("type") == "Property":
+            key = node.get("key") or {}
+            pair = key.get("name") or key.get("value"), node.get("value")
+        else:
+            continue
+        if pair[0] and host_text(pair[1]):
+            out.append((str(pair[0]), pair[1]))
+    return out
+
+
+def backend_hosts(tree: Tree) -> list[dict]:
+    """Addresses of a backend: what requests are sent to, and what is named as one.
+
+    An address in a link, an image, an SVG namespace or a sentence is content,
+    and moving it to the environment would only break the page.
+    """
+    out = request_targets(tree)
+    return out + [v for name, v in named_hosts(tree) if BACKEND.search(name) and v not in out]
+
+
 def check_api_url(src: Sources, rule: str) -> Finding:
     """ENV-004: the API base URL must come from import.meta.env."""
-    literals: list[tuple[str, int, str]] = []
     for name, tree in src.ok_trees():
-        for node in walk(tree.ast):
-            if node.get("type") != "CallExpression":
-                continue
-            callee = name_of(node.get("callee")) or ""
-            if callee != "fetch" and not callee.startswith("axios"):
-                continue
-            for text in strings(node):
-                if HOST_RE.match(text):
-                    literals.append((name, line_of(node) or 0, text))
-
-    reads_env = any("VITE_" in k for _, t in src.ok_trees() for k in env_keys(t))
-    if literals:
-        name, line, text = literals[0]
-        return Finding(rule, Status.FAIL, name, line,
-                       f"a request targets the literal {text}, not import.meta.env")
-    if reads_env:
+        for node in request_targets(tree):
+            return Finding(rule, Status.FAIL, name, line_of(node),
+                           f"a request targets the literal {host_text(node)}, not import.meta.env")
+    if any("VITE_" in k for _, t in src.ok_trees() for k in env_keys(t)):
         return Finding(rule, Status.PASS, ".", None,
                        "request targets come from import.meta.env")
     return Finding(rule, Status.SKIPPED, ".", None, "this project makes no outbound requests")
@@ -870,20 +1165,12 @@ def check_api_url(src: Sources, rule: str) -> Finding:
 
 def check_host_literals(src: Sources, rule: str) -> Finding:
     """ENV-005: no backend host literal may appear in source."""
-    hits: list[tuple[str, int, str]] = []
-    for name, tree in src.ok_trees():
-        for node in walk(tree.ast):
-            if node.get("type") != "Literal" or not isinstance(node.get("value"), str):
-                continue
-            text = node["value"]
-            if HOST_RE.match(text) and len(text) > 12:
-                hits.append((name, line_of(node) or 0, text))
-
+    hits = [(name, node) for name, tree in src.ok_trees() for node in backend_hosts(tree)]
     if not hits:
         return Finding(rule, Status.PASS, ".", None, "no backend host literals in source")
-    name, line, text = hits[0]
-    return Finding(rule, Status.FAIL, name, line,
-                   f"{len(hits)} host literal(s) in source, the first {text}")
+    name, node = hits[0]
+    return Finding(rule, Status.FAIL, name, line_of(node),
+                   f"{len(hits)} backend host literal(s) in source, the first {host_text(node)}")
 
 
 VERSION_RE = re.compile(r"^/?(api/)?v\d+(/|$)", re.IGNORECASE)
@@ -896,12 +1183,9 @@ def check_versioning(src: Sources, rule: str) -> Finding:
         if not is_app(tree):
             continue
         for call in uses(tree) + routes(tree):
-            args = call.get("arguments") or []
-            if not args or args[0].get("type") != "Literal":
-                continue
-            target = args[0].get("value")
-            if isinstance(target, str) and target.startswith("/"):
-                mounts.append((name, line_of(call) or 0, target))
+            for target in paths_of((call.get("arguments") or [None])[0]):
+                if target.startswith("/"):
+                    mounts.append((name, line_of(call) or 0, target))
 
     if not mounts:
         return Finding(rule, Status.SKIPPED, ".", None, "no mounted paths found")
@@ -1003,7 +1287,7 @@ def check_project(root: str | Path) -> list[Finding]:
     """Run every AST check across a project.
 
     File scoped rules produce one finding per file. Cross-file rules produce
-    one finding for the project. Aggregation and scoring are module 2.4, so
+    one finding for the project. Aggregation and scoring are audit.py, so
     nothing is summarised here.
     """
     base = Path(root)

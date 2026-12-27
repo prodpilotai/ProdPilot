@@ -1,4 +1,4 @@
-"""The revision figures render from their JSON inputs."""
+"""The evaluation figures render from their JSON inputs."""
 
 from __future__ import annotations
 

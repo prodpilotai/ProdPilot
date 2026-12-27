@@ -1,9 +1,8 @@
 """Every tool, reached the way each IDE reaches it.
 
-Phase 1 proved the transport with the first two tools. This proves it again for
-every tool the server exposes today, and it starts the server with the exact
-command a client's committed config file names, not with a command written
-here. If that config drifts from what works, these tests fail.
+This proves the transport for every tool the server exposes, and it starts
+the server with the exact command a client's committed config file names, not
+with a command written here. If that config drifts from what works, these tests fail.
 
 Each client entry is the file its IDE reads and the key its servers sit under.
 Only the files committed to this repository are listed; a client configured

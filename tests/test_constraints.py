@@ -1,6 +1,6 @@
-"""DYNAMIC-DELEGATED constraint tests for Phase 3 module 3.4.
+"""DYNAMIC-DELEGATED constraint tests for constraints.py.
 
-The field that carries the weight is requirement. Section 5.2 says it is a
+The field that carries the weight is requirement. The design says it is a
 checkable condition on purpose, because it is what independent re-verification
 evaluates afterward, so it is not enough to assert the text exists.
 
@@ -329,7 +329,8 @@ def test_the_structural_boundaries_name_the_files_they_allow():
 
 
 def test_the_history_boundary_carries_the_real_risk():
-    """Shared branches, rotation order and untouched commits, per module 2.3."""
+    """Shared branches, rotation order and untouched commits, per
+    filechecks.py."""
     forbidden = " ".join(get("GIT-003").forbidden).lower()
 
     assert "shared branch" in forbidden
@@ -344,7 +345,7 @@ def test_a_contract_with_a_thin_forbidden_list_is_refused():
 
 
 # --------------------------------------------------------------------------
-# the Section 5.2 second contract form
+# the design second contract form
 # --------------------------------------------------------------------------
 
 
@@ -354,7 +355,7 @@ def test_render_produces_every_second_form_field(rule_id: str):
 
     assert set(payload) == {
         "rule_id", "action", "file_path", "violation", "requirement",
-        "boundary", "forbidden", "constraint",
+        "boundary", "forbidden", "constraint", "files",
     }
     assert payload["action"] == ACTION == "author_within_constraint"
     assert payload["constraint"] == CONSTRAINT

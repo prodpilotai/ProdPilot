@@ -1,7 +1,7 @@
 """The eight ProdPush stages, run in order against one real project.
 
-Scope is Phase 6's exit criterion rather than any single module. Each of 6.1
-through 6.8 has its own tests. This file asks the different question those
+This covers the whole deploy rather than one stage. Each stage
+has its own tests. This file asks the different question those
 cannot: do the eight stages actually chain, with each one consuming what the
 one before it produced, or do they only work in isolation?
 
@@ -14,10 +14,9 @@ Three things outside ProdPush are substituted, because the standing rule for
 this work is that no test may touch a live service:
 
   the Render API   a scripted transport returning the response shapes Render's
-                   published reference describes, injected the same way module
-                   6.5's own tests inject it.
-  the GitHub API   the same, for module 6.8's secrets and Actions calls.
-  the deployed app the HTTP responses module 6.7 reads, since nothing is
+                   published reference describes, injected the same way render.py's own tests inject it.
+  the GitHub API   the same, for cicd.py's secrets and Actions calls.
+  the deployed app the HTTP responses smoke.py reads, since nothing is
                    actually running at the URL the scripted Render returned.
 
 The git remote is a real bare repository on disk. Stage 4 performs a real
@@ -31,9 +30,9 @@ That substitutes a remote, not a stage.
 
 Stage 3 needs a Docker daemon
 ------------------------------
-Module 6.3 builds a real image and runs a real container by design, so it
+buildtest.py builds a real image and runs a real container by design, so it
 cannot join the chain without a daemon. It is a separate test here, skipped
-when there is no daemon, exactly as module 6.3's own build tests are. The
+when there is no daemon, exactly as buildtest.py's own build tests are. The
 chain test says plainly which stages it ran.
 """
 
@@ -362,9 +361,9 @@ def test_no_secret_reached_the_repository(project):
 # sample does not carry, and installing from the registry would make this test
 # depend on a network. Stage 3 is about building a real image, running a real
 # container and probing a real port, not about npm, so the build is made
-# dependency free the same way module 6.3's own Docker tests are. EXPOSE has to
-# agree with the PORT stage 2 sealed, or module 6.3 correctly reports the port
-# mismatch instead of a healthy container.
+# dependency free the same way buildtest.py's own Docker tests are. EXPOSE has
+# to agree with the PORT stage 2 sealed, or buildtest.py correctly reports the
+# port mismatch instead of a healthy container.
 BUILDABLE = """FROM node:20-alpine
 WORKDIR /app
 COPY src ./src
@@ -388,7 +387,7 @@ http
 
 @needs_docker
 def test_stage_three_joins_the_chain_when_a_daemon_is_present(project):
-    """Module 6.3 for real: a real image, a real container, a real probe."""
+    """buildtest.py for real: a real image, a real container, a real probe."""
     root, mirror = project
     (root / "Dockerfile").write_text(BUILDABLE, encoding="utf-8")
     (root / "src" / "server.js").write_text(SERVER, encoding="utf-8")
@@ -407,7 +406,8 @@ def test_stage_three_joins_the_chain_when_a_daemon_is_present(project):
 
 @needs_docker
 def test_a_port_the_container_does_not_expose_is_caught(project):
-    """The one fault module 6.3 can only see at run time, on a real container."""
+    """The one fault buildtest.py can only see at run time, on a real
+    container."""
     root, mirror = project
     (root / "Dockerfile").write_text(
         BUILDABLE.replace("EXPOSE 10000", "EXPOSE 3000"), encoding="utf-8")
@@ -416,7 +416,7 @@ def test_a_port_the_container_does_not_expose_is_caught(project):
     built = buildtest.run(root, env={"PORT": "10000"})
 
     # The image builds. It is the running container that is wrong, which is the
-    # distinction module 6.3 draws between ok and health.
+    # distinction buildtest.py draws between ok and health.
     assert built.ok is True
     assert built.health is not None and built.health.ok is False
     assert built.fault is buildtest.Fault.PORT
@@ -512,7 +512,7 @@ def ship(root: Path, routes=None, key: str = "", **overrides):
 
 
 def test_prodpush_takes_a_gated_project_to_a_wired_deployment(shippable):
-    """Phase 6's exit criterion, in one call, from the gate to an active pipeline."""
+    """the goal of a deploy, in one call, from the gate to an active pipeline."""
     from nacl import encoding, public
 
     root, mirror = shippable
@@ -552,13 +552,14 @@ def test_prodpush_takes_a_gated_project_to_a_wired_deployment(shippable):
 
 def test_a_project_the_gate_refuses_never_reaches_render(shippable, monkeypatch):
     root, mirror = shippable
-    monkeypatch.setattr(gate, "estimate", lambda result: (0.05, 0.3))
+    monkeypatch.setattr(gate.builds, "cached", lambda root, stack, run=None:
+                        gate.builds.Build("failed", reason="Missing script"))
 
     shipped, calls, _, asked, _ = ship(root)
 
     assert shipped.ok is False
     assert shipped.failed.stage is prodpush.Stage.GATE
-    assert "operating point" in shipped.failed.detail
+    assert "does not build: Missing script" in shipped.failed.detail
     assert [s.ran for s in shipped.steps] == [True] + [False] * (len(prodpush.ORDER) - 1)
     assert calls == [] and asked == []
     code, _ = push.git(mirror, "rev-parse", "--verify", "main")

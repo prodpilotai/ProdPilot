@@ -1,7 +1,7 @@
-"""Provider abstraction tests for Phase 6 module 6.9.
+"""Provider abstraction tests.
 
-Module 6.9 is a verification module. It adds no product code. It asks one
-question and answers it with running code rather than with an assertion on
+the provider check is a verification module. It adds no product code. It asks
+one question and answers it with running code rather than with an assertion on
 paper: is a second deployment target a new implementation of four methods, or a
 rewrite of stages 4 through 8?
 
@@ -13,13 +13,13 @@ in. Where a stage takes no provider at all, that is stated and checked too,
 since a stage that never sees a provider is the strongest form of the same
 claim.
 
-What module 6.9 found
-----------------------
+What the provider check found
+-----------------------------
 Reading the tests that existed before this module, three of the four interface
 methods were exercised properly against mocked network responses and one was
 not:
 
-  deploy       fully exercised. Happy path, the request body Section 7 names,
+  deploy       fully exercised. Happy path, the request body the design names,
                sealed values injected through envVars, the no environment case,
                a response missing the identifiers, and an API error.
   poll_status  fully exercised. All eleven documented Render statuses, an
@@ -120,7 +120,8 @@ SERVICE = Service(
 )
 
 
-# A real failing Docker build step, the same text module 6.3's taxonomy reads.
+# A real failing Docker build step, the same text buildtest.py's taxonomy
+# reads.
 BUILD_LOG = (
     "Step 3/3 : RUN npm ci\n"
     "The command '/bin/sh -c npm ci' returned a non-zero code: 1"
@@ -210,9 +211,9 @@ def test_no_stage_of_prodpush_imports_the_render_module():
 
 
 # --------------------------------------------------------------------------
-# closing the gap module 6.9 found: set_env, against mocked responses
+# closing the gap the provider check found: set_env, against mocked responses
 #
-# These are Render tests and they live here because module 6.9 is what found
+# These are Render tests and they live here because the provider check is what found
 # the hole. Moving them would lose the record of why they exist.
 # --------------------------------------------------------------------------
 
@@ -352,7 +353,7 @@ def test_the_monitor_watches_the_second_provider_unchanged():
 
 
 def test_a_failure_on_the_second_provider_is_classified_the_same_way():
-    """Module 6.3's taxonomy is about build output, not about a platform."""
+    """buildtest.py's taxonomy is about build output, not about a platform."""
     made = Local([Status.FAILED], logs=BUILD_LOG)
     ticks, clock, sleep = clocked()
 

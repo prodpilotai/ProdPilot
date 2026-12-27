@@ -1,4 +1,4 @@
-"""Dataset collection tests for Phase 5 module 5.1.
+"""Dataset collection tests for dataset.py.
 
 Everything here runs offline. The GitHub client's transport is injected, so the
 collection pipeline is driven end to end against scripted API responses.
@@ -9,7 +9,7 @@ checked the licence of. And collection has to be resumable, because it is long
 and rate limited and will be interrupted.
 
 The detection filter is deliberately not re-tested here for correctness. It is
-module 1.2's detect_stack called directly, and its own tests cover what it
+blueprint.py's detect_stack called directly, and its own tests cover what it
 decides. What is tested is that this module calls it rather than deciding for
 itself.
 """
@@ -154,7 +154,7 @@ def test_the_licence_key_is_used_when_the_spdx_id_is_absent():
 
 
 # --------------------------------------------------------------------------
-# detection is module 1.2's, not a second heuristic
+# detection is blueprint.py's, not a second heuristic
 # --------------------------------------------------------------------------
 
 
@@ -183,7 +183,7 @@ def test_an_unparsable_manifest_is_not_detected():
 
 
 def test_detection_is_called_rather_than_reimplemented(monkeypatch):
-    """The filter is module 1.2's function, handed a real directory."""
+    """The filter is blueprint.py's function, handed a real directory."""
     seen = []
 
     real = dataset.detect_stack

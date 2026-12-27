@@ -1,5 +1,10 @@
 # Evaluation of the build result and the monotonic constraint
 
+> This is the 1.x evaluation, kept as it was written. Its split allowed rows of
+> one repository on both sides, so its figures are higher than the model earns.
+> With whole repositories held out the ROC AUC is 0.895 (0.845 to 0.934); see
+> `experiments/sqj/results/e1.md`. Since 2.0.0 the model does not decide the gate.
+
 What was measured before the gate policy for React was decided, and how. Every
 number here was computed from the real labelled dataset, with nothing
 deployed again and no network used except the npm registry for the build pass.

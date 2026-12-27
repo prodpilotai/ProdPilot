@@ -1,17 +1,16 @@
 """Per project state stored in .env.prodpilot.
 
-Scope is Phase 1 module 1.3. This establishes the convention and the read and
-write helpers. The values it will eventually carry, service_id, deploy_id and
-service_url, are produced by ProdPush in Phase 6. Nothing here deploys
-anything.
+This holds the convention and the read and write helpers. The values,
+service_id, deploy_id and service_url, are produced by ProdPush. Nothing here
+deploys anything.
 
 The split matters. Credentials belong to the developer and live in
 ~/.prodpilot/config.toml, outside every repository. Deployment state belongs to
 one project and lives beside it, in a file that must be gitignored.
 
-Design principle 5 in Section 2.1 of the Complete Solution Document states that
-secrets are never written to any committed file. This module enforces that
-directly: a write that looks like a credential is rejected rather than stored.
+A design rule states that secrets are never written to any committed file. This
+module enforces that directly: a write that looks like a credential is rejected
+rather than stored.
 """
 
 from __future__ import annotations
@@ -26,8 +25,8 @@ logger = logging.getLogger(__name__)
 PROJECT_STATE_FILENAME = ".env.prodpilot"
 GITIGNORE_FILENAME = ".gitignore"
 
-# Keys ProdPush will populate in Phase 6. Declared here so the convention is
-# fixed before anything writes to it, not invented later at the call site.
+# Keys ProdPush fills in. Declared here so the convention is fixed before
+# anything writes to it, not invented later at the call site.
 SERVICE_ID_KEY = "PRODPILOT_SERVICE_ID"
 DEPLOY_ID_KEY = "PRODPILOT_DEPLOY_ID"
 SERVICE_URL_KEY = "PRODPILOT_SERVICE_URL"
@@ -58,7 +57,7 @@ class ProjectStateError(Exception):
 class CredentialInProjectError(ProjectStateError):
     """Raised when a caller tries to write a credential into a project tree.
 
-    Fails closed on purpose. Section 2.1 forbids writing a secret to any file
+    Fails closed on purpose. The design forbids writing a secret to any file
     inside a repository, so this is refused rather than warned about.
     """
 

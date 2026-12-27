@@ -1,19 +1,19 @@
 """Feature vectors for the scoring model.
 
-Scope is Phase 5 module 5.2. This turns one audited repository into a fixed
-length vector of integers. It attaches no label, that is 5.3. It trains nothing,
-that is 5.4. It is not wired into the gate, that is 5.5.
+This turns one audited repository into a fixed length vector of integers. It
+attaches no label, trains nothing and is not wired into
+the gate. Those are labels.py, training.py and scoring.py.
 
 Every vector comes from a real audit run by audit.run over real files at the
-commit module 5.1 pinned. Nothing here approximates or synthesises an audit.
+commit dataset.py pinned. Nothing here approximates or synthesises an audit.
 
 Why 26 features
 ---------------
-Section 6 of the Complete Solution Document gives the count and the shape and
-nothing else: "each repository becomes a 25-feature binary and integer vector
-derived from the audit checks (which rules pass, which fail, in which domains)".
-No document lists the features individually, so the list is chosen here and the
-reasoning recorded, the same way module 4.2 recorded its threshold.
+The design gives the count and the shape and nothing else: "each repository
+becomes a 25-feature binary and integer vector derived from the audit checks
+(which rules pass, which fail, in which domains)". No document lists the
+features individually, so the list is chosen here and the reasoning recorded,
+the same way gate.py recorded its threshold.
 
 The first 25 fall out of the ruleset rather than being aimed at:
 
@@ -29,7 +29,7 @@ There are 9 domains in rules.py and 6 priority tiers in blueprint.py, and there
 are 2 stacks, which is one binary flag. That is 25 without padding and without
 dropping anything, and each block earns its place.
 
-The 26th is a deliberate departure from Section 6's count, made on evidence.
+The 26th is a deliberate departure from the design's count, made on evidence.
 Trained on those 25, the model could not tell React projects that deploy from
 ones that do not once their failing rules were cleared: both fell to the same
 estimate, 0.138. What mostly decides whether a static site deploys is whether
@@ -49,30 +49,30 @@ supplies it, from the recorded build results for the dataset and from a build
 run at the time for a project the gate is asked about. A vector is refused
 without it.
 
-The two domain blocks are Section 6's sentence made countable: which rules
-failed, in which domains, and how many were looked at in each. The priority
-block is orthogonal to the domain block, because Section 4 grades severity by
-priority and not by domain, and a P0 failure means something the domain counts
-alone cannot express. The stack flag is needed because the same counts mean
-different things across two rulesets of different sizes.
+The two domain blocks count: which rules failed, in which domains, and how many
+were looked at in each. The priority block is orthogonal to the domain block,
+because the design grades severity by priority and not by domain, and a P0
+failure means something the domain counts alone cannot express. The stack flag
+is needed because the same counts mean different things across two rulesets of
+different sizes.
 
 Why the audit score is not one of the features
 -----------------------------------------------
 It is carried on every row, but outside the vector, for 5.3 and 5.4 to use as a
 baseline to compare the model against.
 
-Keeping it out is deliberate. Module 2.4 computes that score as a fixed weighted
+Keeping it out is deliberate. audit.py computes that score as a fixed weighted
 sum of exactly the rule outcomes this vector already encodes, so as a feature it
 adds no information the model cannot already derive. Worse, it would hand the
-model a shortcut to reproducing 2.4's formula, which is the circularity Section
-6 warns about when it insists the labels come from real deployment outcomes
+model a shortcut to reproducing audit.py's formula, which is the circularity the
+design warns about when it insists the labels come from real deployment outcomes
 rather than from rule compliance.
 
 How a domain that was not checked is represented
 ------------------------------------------------
 By its assessed count being zero, which is a real integer and not a sentinel.
 
-Module 1.2 established that an inapplicable requirement has to be visible as
+blueprint.py established that an inapplicable requirement has to be visible as
 inapplicable rather than folded in with the ones that passed. That matters here
 because React declares connectivity and api not applicable and the ruleset holds
 no rules for them at all, so a React project has nothing to say about those two
@@ -102,8 +102,8 @@ from prodpilot.detection import DetectionError
 logger = logging.getLogger(__name__)
 
 # Fixed order. scikit-learn matches features by position, so this order is the
-# contract with modules 5.3 and 5.4 and must not be rearranged once training
-# data exists.
+# contract with labels.py and training.py and must not be rearranged once
+# training data exists.
 DOMAINS = tuple(d.value for d in Domain)
 PRIORITIES = tuple(p.value for p in Priority)
 
@@ -134,9 +134,9 @@ class FeatureError(Exception):
 class Row:
     """One repository's features, traceable back to where it came from.
 
-    score is the audit engine's own 0 to 100 number. It is carried for module
-    5.3 and 5.4 and is deliberately not one of the 25, for the reason in the
-    module docstring.
+    score is the audit engine's own 0 to 100 number. It is carried for
+    labels.py and training.py and is deliberately not one of the 25, for the
+    reason in the module docstring.
 
     rule_id names the rule a synthetic negative was built to violate, and is
     empty for a real repository. No label is attached here.
@@ -267,8 +267,8 @@ def build(entries, negatives, fetch: Fetch,
           found: dict[tuple[str, str, str], int]) -> Iterator[Row | Skipped]:
     """Walk the whole dataset, yielding a row or a reason for every item.
 
-    entries are module 5.1's manifest entries, fetched at their pinned commit
-    through the function 5.1 already proved. negatives are its synthetic
+    entries are dataset.py's manifest entries, fetched at their pinned commit
+    through the function dataset.py already uses. negatives are its synthetic
     negatives, which are already on disk because they were built there. found
     holds each item's recorded build result by name, kind and rule_id.
 
@@ -300,7 +300,7 @@ def widen(rows: list[dict], found: dict[tuple[str, str, str], int]
     """Extend written 25 value rows to 26 with their recorded build results.
 
     How the matrix gained its 26th column without auditing anything again: the
-    first 25 values are exactly what module 5.2 wrote, and the last is the
+    first 25 values are exactly what features.py wrote, and the last is the
     build result recorded for the same name, kind and rule_id. A row with no
     recorded result is not widened with a guess. It is returned as skipped,
     with the reason, and never reaches the training set.

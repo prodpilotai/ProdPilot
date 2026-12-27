@@ -1,4 +1,4 @@
-"""Assemble the artefact bundle that goes with the paper, in a folder outside the repository.
+"""Assemble the artefact bundle for the published evaluation, in a folder outside the repository.
 
 The bundle holds what a reader needs to rerun every number: the dataset
 manifest with each row's label, build result and split, the feature matrix,
@@ -24,7 +24,7 @@ SCRIPTS = ("src/prodpilot/violations.py", "src/prodpilot/modelstats.py",
            "tests/agents.py", "tests/figures.py", "tests/pipeline.py", "tests/bundle.py")
 README = """# ProdPilot artefact bundle
 
-Everything needed to rerun the numbers in the paper, from ProdPilot {version}
+Everything needed to rerun the published numbers, from ProdPilot {version}
 at commit {commit}.
 
 - manifest.csv: every labelled project with its repository URL, commit,
@@ -40,12 +40,12 @@ at commit {commit}.
 To rerun, install ProdPilot at the commit above and, from its repository root:
 
     git clone each repository in manifest.csv at its commit into data/cache
-    python -m prodpilot.violations data/revision/violations.jsonl docs/revision
-    python -m prodpilot.modelstats data/revision docs/revision
-    python -m prodpilot.labelstats data/revision docs/revision
-    python tests/facts.py docs/revision
-    python tests/timing.py docs/revision
-    python tests/figures.py docs/revision docs/revision/figures
+    python -m prodpilot.violations data/revision/violations.jsonl data/revision/results
+    python -m prodpilot.modelstats data/revision data/revision/results
+    python -m prodpilot.labelstats data/revision data/revision/results
+    python tests/facts.py data/revision/results
+    python tests/timing.py data/revision/results
+    python tests/figures.py data/revision/results data/revision/results/figures
 
 The labels themselves came from deploying each project to Render, which this
 bundle does not repeat; they are recorded in manifest.csv.
@@ -123,7 +123,7 @@ def main(dst: str) -> None:
     (out / "scripts").mkdir()
     for rel in SCRIPTS:
         shutil.copy2(ROOT / rel, out / "scripts" / Path(rel).name)
-    shutil.copytree(ROOT / "docs" / "revision", out / "results")
+    shutil.copytree(ROOT / "data" / "revision" / "results", out / "results")
     version = git("describe", "--tags", "--always")
     (out / "README.md").write_text(README.format(version=version, commit=git("rev-parse", "HEAD")),
                                    encoding="utf-8")

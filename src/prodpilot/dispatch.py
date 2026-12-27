@@ -1,24 +1,24 @@
 """Fix dispatch and MCP tool wiring for the bounded agentic loop.
 
-Scope is Phase 3 module 3.5. Modules 3.2, 3.3 and 3.4 each produce a fix
-contract for one fix type. This module decides which of them owns a given issue,
-carries the contract out to the IDE agent over MCP, and takes the agent's answer
-back. It produces no fix content of its own.
+templates.py, extraction.py and constraints.py each produce a fix contract for
+one fix type. This module decides which of them owns a given issue, carries the
+contract out to the IDE agent over MCP, and takes the agent's answer back. It
+produces no fix content of its own.
 
-It is not module 3.6. The verdict on whether a fix actually worked is computed
-by verify.py, which re-runs the rule's own checker, and arrives here through the
+It is not verify.py. The verdict on whether a fix actually worked is computed by
+verify.py, which re-runs the rule's own checker, and arrives here through the
 seam described below. Nothing here computes it and nothing here defaults it.
 
 How dispatch is decided
 -----------------------
-By the fix_type field on the rule, read from the frozen store. Section 5.3 lists
+By the fix_type field on the rule, read from the frozen store. The design lists
 classification as the step before any fix is produced, and rules.py already
 records that classification for all 50 rules, so nothing is re-derived here. An
 issue whose fix type has no resolver is blocked, not guessed at.
 
 The two contract forms
 ----------------------
-Section 5.2 defines two. STATIC and DYNAMIC-PARAMETRIC both produce the first,
+The design defines two. STATIC and DYNAMIC-PARAMETRIC both produce the first,
 where ProdPilot determines the content, so both arrive here as a templates
 Instruction. DYNAMIC-DELEGATED produces the second, where ProdPilot supplies
 only the boundary, and arrives as a constraints Delegation. Form records which
@@ -30,18 +30,18 @@ agent is the MCP side. It carries one contract to the IDE agent and returns what
 the agent says it did. That answer is a Claim, and the name is the point: it is
 a self-report and it is recorded, never believed.
 
-verify is module 3.6, verify.Verifier in practice. Given a rule id it re-runs
+verify is verify.py, verify.Verifier in practice. Given a rule id it re-runs
 that rule's checker against the project on disk and answers whether the rule
 passes now. Nothing in this module can answer that question, so nothing here
 tries.
 
 Why verify has no default
 -------------------------
-Section 5.3 states that agent self-report is never trusted, and 3.6 is the one
-mechanism the whole system depends on for correctness. A default would make a
-missing verifier invisible: the loop would report RESOLVED and no test would
-fail. So Fixer requires one and raises without it, which keeps a wrong wiring a
-loud failure rather than a quiet pass.
+An agent's own report is never trusted, and verify.py is the one mechanism the
+whole system depends on for correctness. A default would make a missing
+verifier invisible: the loop would report RESOLVED and no test would fail. So
+Fixer requires one and raises without it, which keeps a wrong wiring a loud
+failure rather than a quiet pass.
 
 One fix must not break another
 -------------------------------
@@ -63,19 +63,23 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-from prodpilot import audit, constraints, extraction, templates
+from prodpilot import audit, constraints, extraction, templates, verify
 from prodpilot.astchecks import SKIP_DIRS
 from prodpilot.audit import Report, RuleResult
 from prodpilot.constraints import Delegation
 from prodpilot.findings import Status
+from prodpilot.jsparse import parse_file
 from prodpilot.rules import FixType, get_rule
 from prodpilot.templates import Instruction
 
 logger = logging.getLogger(__name__)
+
+
+OUTSIDE = "the change reached outside the contract's boundary: {}"
 
 
 class DispatchError(Exception):
@@ -83,13 +87,13 @@ class DispatchError(Exception):
 
 
 class Form(str, Enum):
-    """Which of Section 5.2's two contract forms a fix is in."""
+    """Which of the two contract forms a fix is in."""
 
     CONTENT = "content"
     CONSTRAINT = "constraint"
 
 
-# The mapping Section 5.2 sets out. fix_type comes from rules.py and is the only
+# The mapping the design sets out. fix_type comes from rules.py and is the only
 # input, so classification lives in one place and is not repeated here.
 FORMS: dict[FixType, Form] = {
     FixType.STATIC: Form.CONTENT,
@@ -120,8 +124,8 @@ class Fix:
 class Claim:
     """What the agent says it did.
 
-    Deliberately not called a result. Section 5.3 rules out acting on this, so
-    it is carried for the record and for the delegated success rate Section 5.3
+    Deliberately not called a result. The design rules out acting on this, so
+    it is carried for the record and for the delegated success rate the design
     asks to be tracked, and it never decides an outcome.
     """
 
@@ -140,7 +144,7 @@ class Claim:
 # The MCP side: carry one contract to the IDE agent, return what it reports.
 Agent = Callable[[Fix], Claim]
 
-# Module 3.6: given a rule id, re-run that rule's checker and answer whether the
+# verify.py: given a rule id, re-run that rule's checker and answer whether the
 # rule passes now. verify.verifier(root) builds one bound to a project, the same
 # way extraction.resolver binds a root.
 Verify = Callable[[str], bool]
@@ -155,7 +159,7 @@ def form_of(fix_type: FixType) -> Form:
 
 
 def as_fix(payload: Instruction | Delegation) -> Fix:
-    """Wrap a rendered contract from 3.2, 3.3 or 3.4 for transport.
+    """Wrap a rendered contract from one of the three fix modules for transport.
 
     The fix type is taken from the frozen store rather than from which dataclass
     arrived. STATIC and DYNAMIC-PARAMETRIC both render an Instruction, so the
@@ -173,14 +177,14 @@ def as_fix(payload: Instruction | Delegation) -> Fix:
 def instruct(root: str | Path, issue: RuleResult) -> Fix:
     """Render the contract for one issue in the form its fix type requires.
 
-    Routing only. The content comes from 3.2, 3.3 or 3.4 unchanged. Kept at
+    Routing only. The content comes from the fix module unchanged. Kept at
     module level because producing a contract needs neither seam, so the MCP
     tool that only hands one out does not have to hold an agent or a verifier
     it would never call.
     """
     fix_type = issue.rule.fix_type
     if fix_type is FixType.STATIC:
-        return as_fix(templates.render(issue))
+        return as_fix(templates.render(issue, root))
     if fix_type is FixType.DYNAMIC_PARAMETRIC:
         return as_fix(extraction.render(extraction.load(root), issue))
     if fix_type is FixType.DYNAMIC_DELEGATED:
@@ -262,10 +266,26 @@ def fingerprint(root: Path) -> tuple[tuple[str, int, int], ...]:
     return tuple(out)
 
 
+def changed(before: tuple, after: tuple, root: Path) -> dict[str, bool]:
+    """Files that differ between two fingerprints, each with whether it is new."""
+    old = {path: rest for path, *rest in before}
+    new = {path: rest for path, *rest in after}
+    return {Path(p).relative_to(root).as_posix(): p not in old
+            for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
+
+
+def strayed(rule_id: str, files, before: tuple, root: Path) -> tuple[str, ...]:
+    """Files changed since a delegated contract was handed out that it did not allow."""
+    if not constraints.covers(rule_id):
+        return ()
+    return constraints.outside(rule_id, files, changed(before, fingerprint(root), root))
+
+
 def keep(root: Path, fix: Fix) -> dict[Path, bytes | None]:
     """The files a content contract can touch, as they are before it is applied."""
     kept: dict[Path, bytes | None] = {}
-    for name in {str(fix.body.get("file_path") or ""), "package.json"} - {""}:
+    for name in {str(fix.body.get("file_path") or ""), "package.json", ".env.example",
+                 ".env.sample", ".env.template"} - {""}:
         path = root / name
         try:
             kept[path] = path.read_bytes() if path.is_file() else None
@@ -280,7 +300,7 @@ def restore(kept: dict[Path, bytes | None]) -> bool:
         for path, data in kept.items():
             if data is None:
                 path.unlink(missing_ok=True)
-            else:
+            elif not path.is_file() or path.read_bytes() != data:
                 path.write_bytes(data)
     except OSError as exc:
         logger.warning("could not revert a change: %s", exc)
@@ -312,7 +332,7 @@ def outcome_of(result):
 class Fixer:
     """Routes issues to the resolver that owns their fix type.
 
-    Holds the three resolvers 3.2, 3.3 and 3.4 already provide and hands each of
+    Holds the three resolvers the fix modules provide and hands each of
     them the same apply step, so the per fix type behaviour those modules built
     stays exactly as they built it. This class adds routing and the agent round
     trip, and the regression guard, nothing else.
@@ -328,21 +348,24 @@ class Fixer:
         self.guard = guard
         self.regressions: list[Regression] = []
         self.seen: tuple[tuple, dict[str, Status] | None] | None = None
+        self.known: dict[str, list[set]] = {}
+        self.kept: dict[Path, bytes | None] = {}
+        self.strays: dict[str, tuple[str, ...]] = {}
         # Two parallel records of the same events, kept side by side so what the
         # agent said and what the verifier found can be compared directly. The
-        # delegated success rate Section 5.3 asks for is measured from these.
+        # delegated success rate the design asks for is measured from these.
         self.claims: list[Claim] = []
         self.verdicts: list[bool] = []
         self.resolvers = {
-            FixType.STATIC: templates.resolver(self.apply),
+            FixType.STATIC: templates.resolver(self.apply, self.root),
             FixType.DYNAMIC_PARAMETRIC: extraction.resolver(self.apply, self.root),
             FixType.DYNAMIC_DELEGATED: constraints.resolver(self.apply),
         }
 
     def apply(self, payload: Instruction | Delegation) -> bool:
-        """Send one contract to the agent, then return module 3.6's verdict.
+        """Send one contract to the agent, then return verify.py's verdict.
 
-        This is the callable 3.2, 3.3 and 3.4 each expect. The agent's claim is
+        This is the callable each fix module expects. The agent's claim is
         recorded and then set aside: the boolean returned is the verifier's,
         whatever the agent reported. A claim of failure is verified too, since
         an untrusted report is untrusted in both directions.
@@ -353,7 +376,9 @@ class Fixer:
         """
         fix = as_fix(payload)
         before = self.now() if self.guard else None
+        mark = fingerprint(self.root) if fix.form is Form.CONSTRAINT else ()
         kept = keep(self.root, fix) if before is not None else {}
+        self.kept = kept if fix.form is Form.CONTENT else {}
         claim = self.agent(fix)
         self.claims.append(claim)
         verdict = self.verify(fix.rule_id)
@@ -364,6 +389,11 @@ class Fixer:
             claim.applied,
             verdict,
         )
+        stray = strayed(fix.rule_id, fix.body.get("files") or (), mark, self.root)
+        if stray:
+            self.strays[fix.rule_id] = stray
+            logger.warning("%s: changed outside its boundary: %s", fix.rule_id, ", ".join(stray))
+            verdict = False
         if before is None:
             return verdict
         after = self.now()
@@ -392,7 +422,7 @@ class Fixer:
         return instruct(self.root, issue)
 
     def resolve(self, issue: RuleResult, attempt: int):
-        """The resolve step the 3.1 controller calls, routed by fix type."""
+        """The resolve step the loop controller calls, routed by fix type."""
         from prodpilot.loop import Outcome, Step
 
         pick = self.resolvers.get(issue.rule.fix_type)
@@ -401,8 +431,51 @@ class Fixer:
                 Outcome.BLOCKED,
                 f"{issue.rule_id} has no resolver for {issue.rule.fix_type.value}",
             )
+        # Earlier fixes change the project, so the finding this issue was queued
+        # with may be gone, or may name a file that has since been dealt with.
+        issue, before = self.fresh(issue)
+        if issue is None:
+            return Step(Outcome.RESOLVED, "an earlier change already made the rule pass")
         count = len(self.regressions)
+        self.kept = {}
         step = pick(issue, attempt)
         if len(self.regressions) > count:
             return Step(Outcome.BLOCKED, self.regressions[-1].detail)
+        if issue.rule_id in self.strays:
+            return Step(Outcome.BLOCKED, OUTSIDE.format(", ".join(self.strays.pop(issue.rule_id))))
+        if step.outcome is Outcome.UNRESOLVED:
+            stuck = self.unread(issue.rule_id)
+            left = {(f.file, f.line, f.detail) for f in (self.fresh(issue)[0] or issue).where}
+            known = self.known.setdefault(issue.rule_id, [before])
+            if left not in known:
+                known.append(left)
+                return Step(step.outcome, step.detail, progress=True)
+            # The change did nothing for the rule, so it does not stay.
+            restore(self.kept)
+            # Read again now: a file this change itself broke is whole once more, and
+            # the rule can be tried again.
+            if stuck and not parse_file(self.root / stuck).ok:
+                return Step(Outcome.BLOCKED, f"the rule cannot be confirmed while {stuck} cannot be "
+                                             f"parsed, so the change was not kept")
         return step
+
+    def unread(self, rule_id: str) -> str:
+        """The file that keeps a rule from being decided, when no violation is left
+        and only a file the parser cannot read stands in the way."""
+        try:
+            now = verify.check(self.root, rule_id)
+        except (verify.VerifyError, OSError, ValueError):
+            return ""
+        return now.findings[0].file if now.status is Status.UNPARSED and now.findings else ""
+
+    def fresh(self, issue: RuleResult) -> tuple[RuleResult | None, set]:
+        """The issue as the project stands now, None when its rule passes."""
+        try:
+            now = verify.check(self.root, issue.rule_id)
+        except (verify.VerifyError, OSError, ValueError):
+            return issue, set()
+        if now.passed and self.verify(issue.rule_id):
+            return None, set()
+        if now.status is Status.FAIL:
+            issue = replace(issue, evidence=now.findings)
+        return issue, {(f.file, f.line, f.detail) for f in issue.where}

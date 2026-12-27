@@ -1,8 +1,10 @@
-"""Every sample project is judged exactly as 1.0.0 judged it.
+"""Every sample project is judged exactly as 2.0.0 judged it.
 
-The record in tests/baseline/v1_0_0.json was written from the v1.0.0 tag by
-tests/regress.py. Differences are allowed only where tests/baseline/allowed.json
-names them, as exact text substitutions in named fix contracts.
+The record in tests/baseline/v2_0_0.json is written by tests/regress.py --write
+when a major version changes how projects are judged, and at no other time. The
+1.0.0 record beside it is kept as history. Differences are allowed only where
+tests/baseline/allowed.json names them, as exact text substitutions in named fix
+contracts.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import re
 from regress import BASELINE, allowed, differences, expected, snapshot
 
 
-def test_every_sample_matches_the_1_0_0_baseline() -> None:
+def test_every_sample_matches_the_baseline() -> None:
     stored = json.loads(BASELINE.read_text(encoding="utf-8"))
     current = snapshot()
     assert len(current) == 22

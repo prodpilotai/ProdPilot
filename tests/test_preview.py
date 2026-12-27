@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from prodpilot.loop import AFTER
 from prodpilot import preview
 from prodpilot.cli import app
 from prodpilot.reporting import mask
@@ -40,7 +41,7 @@ def test_an_edit_is_a_unified_diff_of_the_file() -> None:
     (path, diff), = found.diffs
     assert path == "package.json"
     assert diff.startswith("--- a/package.json\n+++ b/package.json\n@@")
-    assert '+    "node": ">=20 <21"' in diff
+    assert '+    "node": ">=24 <25"' in diff
 
 
 def test_a_parametric_refusal_names_its_candidates() -> None:
@@ -73,9 +74,10 @@ def test_the_order_is_the_loops_with_dependencies_named() -> None:
     scr = by_rule(planned)["SCR-001"]
     assert scr.depends_on == (("GIT-001", ".gitignore"),)
     assert ids.index("GIT-001") < ids.index("SCR-001")
-    assert scr.cycle == 2
+    assert scr.cycle == 1, "the loop puts what a rule waits for ahead of it"
     assert "depends on GIT-001, which creates .gitignore" in scr.text()
-    first_cycle = [p.priority for p in planned if p.cycle == 1]
+    needed = {need for needs in AFTER.values() for need in needs}
+    first_cycle = [p.priority for p in planned if p.cycle == 1 and p.rule_id not in needed | set(AFTER)]
     assert first_cycle == sorted(first_cycle)
 
 

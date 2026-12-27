@@ -1,12 +1,12 @@
-"""Environment sealing tests for Phase 6 module 6.2.
+"""Environment sealing tests for sealing.py.
 
 Every project here is a real Git repository with real files, because the
 gitignore condition is decided by git itself and cannot be tested against a
 mock without testing something other than what runs.
 
 The load bearing test is the one that proves no file is written when the target
-is not ignored. Section 2.1 principle 5 is the reason this module exists, and a
-warning that still wrote the file would defeat it.
+is not ignored. The design is the reason this module exists, and a warning that
+still wrote the file would defeat it.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ def test_an_empty_value_is_kept_so_it_can_be_flagged():
 
 
 # --------------------------------------------------------------------------
-# classification, which is module 2.3's and not a second heuristic
+# classification, which is filechecks.py's and not a second heuristic
 # --------------------------------------------------------------------------
 
 
@@ -126,8 +126,9 @@ def test_an_ordinary_short_configuration_value_is_plain(value: str):
     """The reason the length gate exists.
 
     is_placeholder treats two or fewer distinct characters as a stand-in, which
-    is right for a twenty character run and wrong for a port number. Module 2.3
-    never calls it on anything shorter than MIN_LEN, and neither does this.
+    is right for a twenty character run and wrong for a port number.
+    filechecks.py never calls it on anything shorter than MIN_LEN, and neither
+    does this.
     """
     kind, why = classify(value)
 
@@ -150,13 +151,13 @@ def test_a_long_repeated_run_is_still_a_placeholder():
 
 
 def test_a_borderline_value_is_surfaced_rather_than_guessed():
-    """Section 4.1 requires an ambiguous case to be reported."""
+    """The design requires an ambiguous case to be reported."""
     assert Kind.UNSURE.value == "unsure"
     assert entropy.MARGIN > 0
 
 
 def test_no_threshold_or_pattern_is_restated_here():
-    """Every constant comes from module 2.3 rather than being copied."""
+    """Every constant comes from filechecks.py rather than being copied."""
     source = Path(sealing.__file__).read_text(encoding="utf-8")
 
     for number in ("4.5", "3.0", "0.35"):

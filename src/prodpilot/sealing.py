@@ -1,19 +1,19 @@
 """Environment sealing, the second stage of ProdPush.
 
-Scope is Phase 6 module 6.2. Section 7 stage 2 states it: read the local .env,
-flag real secrets and placeholders, generate .env.production with confirmed
-values, verify .env.example covers all keys, and confirm .env.production is
-gitignored, with no secrets ever written to any committed file.
+Stage 2 of the deploy: read the local .env, flag real secrets and placeholders,
+generate .env.production with confirmed values, verify .env.example covers all
+keys, and confirm .env.production is gitignored, with no secrets ever written
+to any committed file.
 
 This module reads and writes environment files. It builds no image and calls no
-deployment API. Those are 6.3 and 6.5.
+deployment API. Those are later stages.
 
 Nothing here invents a second secret detector
 ---------------------------------------------
-Classification is module 2.3's, called through its own primitives. is_placeholder
-carries the placeholder patterns, prefix_hit carries the known provider
-prefixes, and shannon with BASE64_LIMIT, HEX_LIMIT and MARGIN carries the
-entropy thresholds that were measured against real code. The order the checks
+Classification is filechecks.py's, called through its own primitives.
+is_placeholder carries the placeholder patterns, prefix_hit carries the known
+provider prefixes, and shannon with BASE64_LIMIT, HEX_LIMIT and MARGIN carries
+the entropy thresholds that were measured against real code. The order the checks
 run in here is the order entropy.scan_text runs them in, for the same reasons.
 
 scan_text itself cannot be called directly on a .env file. It scans a line for
@@ -25,19 +25,19 @@ file is not secret detection, and no threshold or pattern is restated.
 
 Nothing here re-implements key coverage either
 -----------------------------------------------
-The .env.example check is module 2.2's ENV-001 logic, called through the same
+The .env.example check is astchecks.py's ENV-001 logic, called through the same
 two functions that rule uses: env_keys reads what the code actually references
 from the parsed syntax trees, and declared_keys reads what the template
 declares. This module compares those two sets exactly as env_coverage does.
 
 Why the gitignore condition is a hard failure
 ----------------------------------------------
-Section 2.1 design principle 5 says secrets are never written to any committed
-file, and .env.production holds the confirmed real values. So the check runs
-before anything is written, and a project that does not ignore the file gets no
-file written at all. Warning and writing anyway would leave a live credential in
-a working tree one git add away from being committed, which is the exact
-outcome the principle exists to prevent.
+The design says secrets are never written to any committed file, and
+.env.production holds the confirmed real values. So the check runs before
+anything is written, and a project that does not ignore the file gets no file
+written at all. Warning and writing anyway would leave a live credential in a
+working tree one git add away from being committed, which is the exact outcome
+the principle exists to prevent.
 
 git check-ignore decides it, because it is the only thing that reads nested
 ignore files, negations and the global excludes the way git itself will. When
@@ -93,7 +93,8 @@ class Value:
     """One key from the local .env, and what its value looks like.
 
     The raw value is held so the file can be written, and never leaves this
-    object through to_dict, which masks it the way module 2.3 masks a finding.
+    object through to_dict, which masks it the way filechecks.py masks a
+    finding.
     """
 
     key: str
@@ -176,7 +177,7 @@ class Seal:
 def pairs(text: str) -> dict[str, str]:
     """Key and value for every assignment in an env file.
 
-    Follows the same reading module 2.2's declared_keys uses: blank lines and
+    Follows the same reading astchecks.py's declared_keys uses: blank lines and
     comments are skipped, and a line splits on its first equals sign. Surrounding
     quotes are stripped because a shell would strip them too, and a quoted secret
     is still a secret.
@@ -200,7 +201,7 @@ def pairs(text: str) -> dict[str, str]:
 def stand_in(value: str) -> bool:
     """Whether a value is an explicit placeholder, at any length.
 
-    Module 2.3's PLACEHOLDERS pattern carries the wording, and the angle
+    filechecks.py's PLACEHOLDERS pattern carries the wording, and the angle
     bracket form is the one shape that pattern does not cover.
     """
     stripped = value.strip("\"'`").strip()
@@ -210,7 +211,7 @@ def stand_in(value: str) -> bool:
 
 
 def classify(value: str) -> tuple[Kind, str]:
-    """What one value is, decided by module 2.3's own primitives.
+    """What one value is, decided by filechecks.py's own primitives.
 
     The order matches entropy.scan_text with one addition, the length gate,
     which exists because this module calls is_placeholder on input scan_text
@@ -220,10 +221,10 @@ def classify(value: str) -> tuple[Kind, str]:
     more, and one of that function's rules treats two or fewer distinct
     characters as a stand-in, which is right for xxxxxxxxxxxxxxxxxxxx and wrong
     for a port number. An env file holds values of every length, so anything
-    shorter than MIN_LEN is not credential shaped by module 2.3's own threshold
-    and is read as ordinary configuration unless it says outright that it is a
-    placeholder. A known provider prefix still decides first, since that is
-    definitive whatever the length.
+    shorter than MIN_LEN is not credential shaped by filechecks.py's own
+    threshold and is read as ordinary configuration unless it says outright that
+    it is a placeholder. A known provider prefix still decides first, since that
+    is definitive whatever the length.
     """
     if not value:
         return Kind.PLACEHOLDER, "the value is empty"
@@ -255,7 +256,7 @@ def classify(value: str) -> tuple[Kind, str]:
 def uncovered(root: Path) -> tuple[str, ...]:
     """Keys the code reads that .env.example does not declare.
 
-    Module 2.2's ENV-001 comparison, run through the same two functions that
+    astchecks.py's ENV-001 comparison, run through the same two functions that
     rule uses rather than a second reading of either side.
     """
     try:

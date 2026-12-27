@@ -1,6 +1,6 @@
 """The handshake refusal Copilot's agent met in VS Code, and why it is correct.
 
-In module 7.1 the Copilot CLI's first connection to ProdPilot was refused with
+In the VS Code check the Copilot CLI's first connection to ProdPilot was refused with
 -32022. This file pins down what happened and what a client can do about it,
 against the real server over real stdio.
 

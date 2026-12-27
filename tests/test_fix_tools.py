@@ -1,10 +1,10 @@
 """End to end check of the fix loop tools over stdio.
 
-Same approach as the 1.1 and 1.2 transport tests. The server is spawned as a
+Same approach as the other transport tests. The server is spawned as a
 subprocess speaking JSON-RPC over stdio and driven through a real client
 session, so what is proven here is what an IDE agent would actually get back.
 
-One server is used, the one the CLI launches, with the real module 3.6 verifier
+One server is used, the one the CLI launches, with the real verify.py verifier
 behind it. Nothing stands in for verification anywhere in this file: an outcome
 here comes from the rule's own checker being run again over the files on disk,
 which is why the tests can point the tool at a fixed project and a broken one

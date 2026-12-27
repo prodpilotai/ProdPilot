@@ -1,9 +1,9 @@
-"""Loop controller tests for Phase 3 module 3.1.
+"""Loop controller tests for loop.py.
 
 The controller owns sequencing and bounds, so that is what is tested: ordering,
 the retry budget, the iteration ceiling, the manual review record, and above all
-that it terminates. The resolve step is a double throughout, since no fix logic
-exists yet and none belongs in this module.
+that it terminates. The resolve step is a double throughout, since fix logic
+does not belong in this module.
 """
 
 from __future__ import annotations
@@ -14,6 +14,8 @@ from prodpilot.audit import RuleResult, run
 from prodpilot.blueprint import Priority
 from prodpilot.findings import Finding, Status
 from prodpilot.loop import (
+    AFTER,
+    HARD_LIMIT,
     CEILING,
     RETRIES,
     Attempt,
@@ -76,11 +78,47 @@ def test_equal_priority_is_ordered_by_rule_id():
     assert [r.rule_id for r in queued] == ["ENV-002", "SEC-002", "SEC-004"]
 
 
-def test_the_audit_report_queue_is_already_in_this_order():
-    """The controller and the report must not disagree about what is next."""
+def test_the_loop_takes_the_report_queue_and_only_moves_what_is_waited_for():
+    """The controller and the report agree, apart from rules another one needs."""
     issues = run(SAMPLE).issues
+    queue = [i.rule_id for i in order(issues)]
+    needed = {need for rule in queue for need in AFTER.get(rule, ())}
 
-    assert list(issues) == list(order(issues))
+    assert sorted(queue) == sorted(i.rule_id for i in issues)
+    assert [r for r in queue if r not in needed] == [
+        i.rule_id for i in issues if i.rule_id not in needed]
+
+
+def test_a_rule_waits_for_the_one_that_creates_its_file():
+    queued = [i.rule_id for i in order([issue("SEC-001"), issue("BLD-006"), issue("BLD-001"),
+                                        issue("BLD-005"), issue("OBS-004"), issue("ENV-002")])]
+
+    assert queued.index("BLD-005") < queued.index("BLD-001") < queued.index("SEC-001")
+    assert queued.index("ENV-002") < queued.index("OBS-004")
+
+
+def test_no_rule_waits_for_itself_through_others():
+    def needs(rule_id, seen=()):
+        assert rule_id not in seen, seen
+        for need in AFTER.get(rule_id, ()):
+            needs(need, (*seen, rule_id))
+
+    for rule_id in AFTER:
+        needs(rule_id)
+
+
+def test_an_attempt_that_moves_forward_does_not_use_up_the_budget():
+    """Five places to fix, one per attempt, and only the last one passes."""
+    done = iter([Step(Outcome.UNRESOLVED, progress=True)] * 4 + [Step(Outcome.RESOLVED)])
+    result = Loop(lambda i, n: next(done)).run([issue("ENV-005")])
+
+    assert result.resolved == ("ENV-005",) and len(result.attempts) == 5
+
+
+def test_progress_cannot_go_on_for_ever():
+    result = Loop(lambda i, n: Step(Outcome.UNRESOLVED, progress=True)).run([issue("ENV-005")])
+
+    assert len(result.attempts) == HARD_LIMIT and len(result.review) == 1
 
 
 def test_issues_are_worked_one_at_a_time_in_order():
@@ -167,7 +205,7 @@ def test_the_retry_budget_is_configurable():
 
 
 def test_an_exhausted_issue_is_flagged_with_location_and_reason():
-    """Section 5.3 requires both, as structured output rather than a log line."""
+    """The design requires both, as structured output rather than a log line."""
     result = Loop(always(Outcome.UNRESOLVED, "helmet still missing")).run(
         [issue("SEC-002", file="src/app.js", line=12)]
     )
@@ -198,7 +236,7 @@ def test_review_reasons_distinguish_blocked_from_exhausted():
 
 
 def test_the_loop_continues_past_an_exhausted_issue():
-    """Section 5.3 requires the run to carry on rather than halt."""
+    """The design requires the run to carry on rather than halt."""
     issues = [issue("SEC-002"), issue("BLD-001"), issue("OBS-004")]
 
     def stubborn(i, n):
@@ -421,6 +459,7 @@ def test_blockers_are_worked_before_anything_else():
         seen.append(i.priority.value)
         return Step(Outcome.RESOLVED)
 
-    Loop(watch).run(report.issues)
+    Loop(watch).run([i for i in report.issues if i.rule_id not in
+                     {need for needs in AFTER.values() for need in needs}])
 
-    assert seen[: len(report.blockers)] == ["P0"] * len(report.blockers)
+    assert seen[: seen.count("P0")] == ["P0"] * seen.count("P0")

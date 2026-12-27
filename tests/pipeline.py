@@ -1,9 +1,10 @@
 """The whole chain, run on one sample at a time, with every stage recorded.
 
-Module 7.3 asks whether audit, fix loop, scoring gate and the nine ProdPush
-stages work as one chain across many projects, broken and clean, rather than on
-one demo. This runs that chain for a sample and returns a trace of what each
-part did, and it is how the run recorded in docs/pipeline.md was produced.
+The full-chain run asks whether audit, fix loop, scoring gate and the nine
+ProdPush stages work as one chain across many projects, broken and clean,
+rather than on one demo. This runs that chain for a sample and returns a trace
+of what each part did, and it is how the run recorded in docs/pipeline.md was
+produced.
 
 What is real and what is not
 ----------------------------
@@ -26,7 +27,7 @@ back unapplied and the loop records it for manual review. That is a limit of
 this run, not a result about delegated fixes.
 
 Nothing is caught and hidden. An exception anywhere in the chain is recorded with
-its traceback as an unhandled failure, which is what Section 8 asks to find.
+its traceback as an unhandled failure, which is what the design asks to find.
 
 Usage, from the repository root, which holds the model the gate loads:
 
@@ -343,7 +344,8 @@ def cause(said: str) -> str:
 
 
 def measured(traces: list[dict]) -> dict:
-    """Module 7.4's fix reliability, per fix type, from a run's recorded contracts.
+    """the reliability measurement's fix reliability, per fix type, from a run's
+    recorded contracts.
 
     An instance is one rule on one sample the loop sent a contract for. A
     verdict is recorded before the regression guard runs, so a fix the verifier

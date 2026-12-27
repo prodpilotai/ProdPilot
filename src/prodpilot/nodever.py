@@ -13,15 +13,15 @@ visible from the project and is not read.
 
 Which major the generated image uses
 ------------------------------------
-A declaration that names one major uses that major when it is a supported LTS
-line: 20, 22, 24 or 26, per the Node.js release schedule. One that names an
-unsupported major, an end-of-life line such as 18 or an odd release, falls
-back to the default, 24, Render's default for new services and the current
-Active LTS line. A range that spans more than one major, or has no upper bound,
-is ambiguous: the contract that needs the version refuses and lists the
-supported majors the range allows, the same fail-closed behaviour every other
-ambiguous extraction has. Render resolves an unbounded range to the newest
-release, which changes over time, so guessing here would be wrong later.
+A declaration that allows the default line, 24, gets it: Render's default for new
+services and an Active LTS line. One that does not gets the newest supported line
+it allows, out of 20, 22, 24 and 26 in the Node.js release schedule. The image, the
+workflow and the engine pin all ask here, so they always agree.
+
+A declaration that allows none of them, an end-of-life major such as 18 or an odd
+release, is refused. The project was written for that Node, and moving it to
+another is a decision for its owner. Up to 1.x such a project was given Node 24
+without being asked, and a range of several majors was refused.
 
 What this does not change
 -------------------------
@@ -32,8 +32,8 @@ image and anything unresolvable to Node 24. That computation is a model input
 and stays exactly as 1.0.0 shipped it. This module is used only for generated
 content and for informational notices.
 
-Rule BLD-005 is part of the frozen 1.x ruleset and still asks package.json to
-pin Node 20. The end-of-life notice says so rather than contradicting it.
+Rule BLD-005 asks package.json to pin one supported release line. Up to 1.x it
+asked for Node 20, which reached end of life on 2026-04-30.
 
 End-of-life notices
 -------------------
@@ -95,7 +95,7 @@ class Resolved:
     reason: str = ""
 
     @property
-    def ambiguous(self) -> bool:
+    def undecided(self) -> bool:
         return self.major is None
 
 
@@ -191,21 +191,18 @@ def resolve(spec: str) -> Resolved:
     if read is None:
         return Resolved(None, SUPPORTED,
                         f"the declared Node version {spec!r} cannot be read")
-    allowed, bounded = read
-    fits = tuple(m for m in SUPPORTED if m in allowed)
-    if not bounded or len(allowed) > 1:
-        what = "has no upper bound" if not bounded else "spans more than one major"
-        return Resolved(None, fits,
-                        f"the declared Node version {spec!r} {what}, so which LTS line "
-                        f"to build on is unclear")
+    allowed, _ = read
     if not allowed:
         return Resolved(None, SUPPORTED,
                         f"the declared Node version {spec!r} allows no Node release")
-    (only,) = allowed
-    if only in SUPPORTED:
-        return Resolved(only)
-    return Resolved(DEFAULT, reason=f"Node {only} is not a supported LTS line, so the image "
-                                    f"uses Node {DEFAULT}")
+    fits = [m for m in SUPPORTED if m in allowed]
+    if not fits:
+        return Resolved(None, SUPPORTED,
+                        f"the declared Node version {spec!r} allows no supported LTS line, and moving "
+                        f"the project to one is a decision for its owner")
+    major = DEFAULT if DEFAULT in fits else max(fits)
+    return Resolved(major, reason="" if len(allowed) == 1 else
+                    f"the declared Node version {spec!r} allows several lines, so Node {major} is pinned")
 
 
 @dataclass(frozen=True)
@@ -265,16 +262,12 @@ def notices(root: str | Path, today: date | None = None) -> tuple[str, ...]:
         line = (f"{first.source} declares Node {major} ({first.spec}), which reached end of "
                 f"life on {END_OF_LIFE[major].isoformat()}. Move to Node {DEFAULT}, the "
                 f"current LTS line.")
-        if major == 20 and first.source == "package.json engines.node":
-            line += (" Rule BLD-005 of the 1.x ruleset still asks for a Node 20 pin; that "
-                     "rule changes in 2.0.")
         out.append(line + " This notice does not affect the score or the gate.")
 
     elif major is not None and major not in SUPPORTED:
         out.append(f"{first.source} declares Node {major} ({first.spec}), which is not an LTS "
-                   f"line ProdPilot builds on, so generated files use Node {DEFAULT} while "
-                   f"Render would build with Node {major}. This notice does not affect the "
-                   f"score or the gate.")
+                   f"line ProdPilot builds on, so it generates no image or workflow until the "
+                   f"project names one. This notice does not affect the score or the gate.")
 
     differ = {m for m in (single(d.spec) for d in found) if m is not None}
     if len(differ) > 1:

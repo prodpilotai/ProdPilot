@@ -1,10 +1,10 @@
-"""Post-deploy smoke test tests for Phase 6 module 6.7.
+"""Post-deploy smoke tests for smoke.py.
 
 Nothing here reaches the network. The transport is injected and every response
 is built to look like one a deployed service returns, headers and all, so the
 checks run against realistic traffic rather than against a mock of themselves.
 
-The clock is injected too. Ninety seconds is what Section 7 specifies and what
+The clock is injected too. Ninety seconds is what the design specifies and what
 production waits, and a test that waited it out would take ninety seconds to
 prove one branch.
 """
@@ -85,7 +85,7 @@ def healthy(body: str = '{"status":"ok"}') -> Answer:
 
 
 # --------------------------------------------------------------------------
-# the five checks Section 7 names
+# the five checks the design names
 # --------------------------------------------------------------------------
 
 
@@ -110,7 +110,7 @@ def test_a_correct_deployment_is_confirmed():
 
 
 def test_any_single_failure_means_unverified():
-    """Section 7: any fail produces a failure report, not partial success."""
+    """The design: any fail produces a failure report, not partial success."""
     missing = {k: v for k, v in GOOD.items() if k != "Referrer-Policy"}
     ticks, now, sleep = clocked()
 
@@ -131,7 +131,7 @@ def test_the_window_is_the_documented_ninety_seconds():
 
 
 def test_the_backoff_grows_rather_than_being_a_fixed_wait():
-    """Section 7 asks for backoff, to absorb a free tier cold start."""
+    """The design asks for backoff, to absorb a free tier cold start."""
     schedule = waits(WINDOW)
 
     assert schedule[0] < schedule[1] < schedule[2]
@@ -227,7 +227,7 @@ def test_an_erroring_api_fails():
 
 @pytest.mark.parametrize("status", [200, 201, 204, 301, 401, 403])
 def test_anything_that_is_neither_404_nor_500_passes(status: int):
-    """Section 7 asks only that it is neither, so 401 is a served route."""
+    """The design asks only that it is neither, so 401 is a served route."""
     check, _ = api(serving(healthy(), Answer(status, GOOD, "{}")), URL)
 
     assert check.ok is True
@@ -332,7 +332,7 @@ def test_a_missing_cors_header_fails():
 
 
 def test_cors_is_a_separate_check_from_the_security_headers():
-    """Section 7 names them separately, so a failure names the right one."""
+    """The design names them separately, so a failure names the right one."""
     without = {k: v for k, v in GOOD.items() if k != "Access-Control-Allow-Origin"}
     ticks, now, sleep = clocked()
 
@@ -359,7 +359,7 @@ def test_a_python_traceback_in_a_body_is_caught():
 
 
 def test_a_trace_in_any_response_fails_not_just_the_first():
-    """Section 7 says no stack traces in any response body."""
+    """The design says no stack traces in any response body."""
     check = traces([Answer(200, GOOD, "ok"), Answer(500, GOOD, NODE_TRACE)])
 
     assert check.ok is False

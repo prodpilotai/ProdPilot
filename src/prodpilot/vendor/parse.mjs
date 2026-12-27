@@ -7,6 +7,10 @@
 // the parse error with its position. The exit code stays 0 either way, since a
 // file that does not parse is a fact about the project under audit rather than
 // a failure of this script.
+//
+// With --many, stdin is a JSON array of sources and the output is one such
+// object per line, in the same order. Starting Node costs far more than parsing
+// a file, so a project is read with a few processes instead of one per file.
 
 import { Parser } from "acorn";
 import jsx from "acorn-jsx";
@@ -51,15 +55,21 @@ function parse(src) {
   };
 }
 
+function answer(src) {
+  try {
+    return parse(src);
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err), line: null, column: null };
+  }
+}
+
 read()
-  .then((src) => {
-    let out;
-    try {
-      out = parse(src);
-    } catch (err) {
-      out = { ok: false, error: String(err && err.message || err), line: null, column: null };
+  .then((text) => {
+    if (process.argv.includes("--many")) {
+      for (const src of JSON.parse(text)) process.stdout.write(JSON.stringify(answer(src)) + "\n");
+    } else {
+      process.stdout.write(JSON.stringify(answer(text)));
     }
-    process.stdout.write(JSON.stringify(out));
   })
   .catch((err) => {
     process.stdout.write(JSON.stringify({

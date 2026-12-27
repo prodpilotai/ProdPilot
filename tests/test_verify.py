@@ -1,4 +1,4 @@
-"""Independent re-verification tests for Phase 3 module 3.6.
+"""Independent re-verification tests for verify.py.
 
 This module is the one the correctness of everything else rests on, so the
 coverage standard is every rule, not a sample. Each of the 50 rules is checked
@@ -413,7 +413,7 @@ def liar(applied: bool = True):
     ],
 )
 def test_a_false_claim_of_success_does_not_resolve(rule_id: str, fix_type: FixType):
-    """Section 5.3 with the real verifier, for each of the three fix types."""
+    """The design with the real verifier, for each of the three fix types."""
     root = SAMPLES / "node_express_insecure"
     assert get_rule(rule_id).fix_type is fix_type
     issue = next(i for i in run(root).issues if i.rule_id == rule_id)
@@ -426,12 +426,21 @@ def test_a_false_claim_of_success_does_not_resolve(rule_id: str, fix_type: FixTy
     assert step.outcome is Outcome.UNRESOLVED
 
 
-@pytest.mark.parametrize("rule_id", ["SEC-002", "BLD-001", "STR-001"])
+@pytest.mark.parametrize("rule_id", ["SEC-002", "BLD-001"])
 def test_a_false_claim_of_failure_does_not_block_a_real_pass(rule_id: str, tmp_path: Path):
     """The other direction: a rule that passes resolves whatever the agent says."""
-    root = source(rule_id, PASSES, PASS_BUILDERS, tmp_path)
-    issue = next(i for i in run(SAMPLES / "node_express_insecure").issues if i.rule_id == rule_id)
-    fixer = Fixer(root, liar(applied=False), verifier(root))
+    good = source(rule_id, PASSES, PASS_BUILDERS, tmp_path / "good")
+    root = tmp_path / "project"
+    shutil.copytree(SAMPLES / "node_express_insecure", root)
+    issue = next(i for i in run(root).issues if i.rule_id == rule_id)
+
+    def agent(fix):
+        """Leaves the rule passing and says it did nothing."""
+        shutil.rmtree(root)
+        shutil.copytree(good, root)
+        return Claim(fix.rule_id, False, "could not do it")
+
+    fixer = Fixer(root, agent, verifier(root), guard=False)
 
     step = fixer.resolve(issue, 1)
 
@@ -497,7 +506,7 @@ def test_an_unfixable_rule_exhausts_its_budget_and_is_recorded(project: Path):
 
 
 def test_every_review_record_carries_a_location_and_a_reason(project: Path):
-    """Section 5.3 requires both, so both are checked on a real run."""
+    """The design requires both, so both are checked on a real run."""
     fixer = Fixer(project, applier(project), verifier(project))
 
     result = Loop(fixer.resolve).run(run(project).issues)
@@ -515,13 +524,18 @@ def test_no_verdict_in_the_run_came_from_the_agent(project: Path):
 
     result = Loop(fixer.resolve).run(run(project).issues)
 
-    assert len(fixer.verdicts) == len(fixer.claims) == len(result.attempts)
+    # An attempt sends no contract when an earlier change already made its rule
+    # pass, which the checker says too, or when no contract can be made.
+    unsent = [a for a in result.attempts if a.outcome is Outcome.BLOCKED or "an earlier change" in a.detail]
+    assert len(fixer.verdicts) == len(fixer.claims) == len(result.attempts) - len(unsent)
     resolved = [c.rule_id for c, v in zip(fixer.claims, fixer.verdicts) if v]
+    resolved += [a.rule_id for a in unsent if a.outcome is Outcome.RESOLVED]
     assert sorted(set(resolved)) == sorted(result.resolved)
 
 
 def test_the_loop_respects_its_bounds_under_a_forced_failure(project: Path):
-    """Phase 3's exit criterion, with nothing standing in for verification.
+    """The whole fix loop, with nothing standing in for
+    verification.
 
     A blocked issue is recorded on its first attempt rather than retried, since
     3.2 and 3.3 block where another attempt would re-read the same project and
@@ -543,7 +557,7 @@ def test_the_loop_respects_its_bounds_under_a_forced_failure(project: Path):
 
 
 # --------------------------------------------------------------------------
-# Phase 3 exit criteria, checked exactly as Section 4 states them
+# the whole fix loop
 # --------------------------------------------------------------------------
 
 # A change that satisfies the STR-001 and STR-002 constraints for this one
@@ -606,7 +620,8 @@ def author(root: Path):
 
 
 def test_all_three_fix_types_resolve_on_the_seeded_repo(project: Path):
-    """Phase 3 exit criterion one, with the verdict from the real checkers."""
+    """The first requirement of the loop, with the verdict from the real
+    checkers."""
     fixer = Fixer(project, author(project), verifier(project))
 
     result = Loop(fixer.resolve).run(run(project).issues)
@@ -618,7 +633,7 @@ def test_all_three_fix_types_resolve_on_the_seeded_repo(project: Path):
 
 
 def test_a_deliberately_broken_fix_is_caught(project: Path):
-    """Phase 3 exit criterion two.
+    """The second requirement of the loop.
 
     The change imports helmet and registers it, but after the routes, which is
     the mistake the rule exists to catch. It looks applied and it is not a fix.

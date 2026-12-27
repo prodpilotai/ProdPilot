@@ -1,4 +1,4 @@
-"""Feature vector tests for Phase 5 module 5.2.
+"""Feature vector tests for features.py.
 
 Everything here runs against the sample projects the audit tests already use, so
 every vector comes from a real audit of real files rather than a constructed
@@ -55,7 +55,8 @@ def row_for(sample: str) -> Row:
 
 
 def test_there_are_twenty_six_features():
-    """Section 6 states 25, and the build result is the one deliberate addition."""
+    """The design states 25, and the build result is the one deliberate
+    addition."""
     assert SIZE == 26
     assert len(FEATURES) == 26
 
@@ -209,7 +210,7 @@ def test_the_score_is_carried_but_kept_off_the_vector():
 
 
 def test_a_domain_the_stack_has_no_rules_for_reads_as_nothing_assessed():
-    """React declares connectivity and api not applicable, per module 1.2."""
+    """React declares connectivity and api not applicable, per blueprint.py."""
     values = row_for("react_vite_ready").values
 
     for domain in ("connectivity", "api"):
@@ -247,7 +248,7 @@ def test_a_stack_with_no_rules_and_a_stack_that_skipped_them_both_read_zero():
 
 
 def test_checked_and_clean_is_a_different_row_than_never_checked():
-    """The distinction module 1.2 required, visible in the numbers."""
+    """The distinction blueprint.py required, visible in the numbers."""
     values = row_for("react_vite_ready").values
 
     clean = (values[at("assessed_security")], values[at("failed_security")])
@@ -392,7 +393,7 @@ def test_a_negative_carries_the_rule_it_violates():
 
 
 def test_no_label_is_attached_anywhere():
-    """Labelling is module 5.3. A row must not carry an outcome."""
+    """Labelling is labels.py. A row must not carry an outcome."""
     row = row_for("react_vite_ready")
 
     payload = row.to_dict()

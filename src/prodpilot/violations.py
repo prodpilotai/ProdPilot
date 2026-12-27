@@ -5,7 +5,7 @@ React repositories can be fixed without model-written content. The frozen
 ruleset answers it at design time, 44 of 50 rules. This module answers it over
 what real projects actually fail.
 
-The population is every repository module 5.1 kept, read from its cloned copy
+The population is every repository dataset.py kept, read from its cloned copy
 in data/cache at the commit recorded in the manifest. The synthetic negatives
 are left out: each was made by breaking a rule on purpose, so counting them
 would count the experiment rather than the world.
@@ -152,7 +152,7 @@ def shares(counts: Counter) -> dict[str, dict[str, float]]:
 
 
 def summarise(rows: list[dict]) -> dict[str, object]:
-    """Every figure the paper and the response letter quote for RQ2."""
+    """Every figure the violation study reports."""
     ok = [r for r in rows if "fails" in r]
     weights = {p.value: w for p, w in audit.WEIGHTS.items()}
     plain: Counter = Counter()

@@ -1,24 +1,24 @@
 """Dataset collection for the scoring model.
 
-Scope is Phase 5 module 5.1. This collects public repositories, filters them,
-and records what survived. It builds no feature vector, that is 5.2. It labels
-nothing by deployment outcome, that is 5.3. It trains nothing, that is 5.4.
+This collects public repositories, filters them, and records what survived. It
+builds no feature vector, labels nothing and trains
+nothing. Those are features.py, labels.py and training.py.
 
 What a candidate has to satisfy
 -------------------------------
 Two filters, in this order, because the cheap one runs first.
 
-A recognised permissive licence. Section 6 describes a dataset of public
+A recognised permissive licence. The design describes a dataset of public
 repositories that will be written up, so a repository whose licence is absent,
 unrecognised, or not permissive is excluded rather than kept with a note. The
-count of exclusions is recorded, since a dataset described in a manuscript
-needs its own attrition reported.
+count of exclusions is recorded, since a published
+dataset needs its own attrition reported.
 
 ProdPilot's own detection. A candidate belongs here only if detect_stack
-classifies it as Node with Express or React with Vite. That function is module
-1.2's, called directly, not a second heuristic that agrees with it most of the
-time. It keeps the dataset consistent with what the audit engine can actually
-assess, and it is a real end to end use of the detection code.
+classifies it as Node with Express or React with Vite. That function is
+blueprint.py's, called directly, not a second heuristic that agrees with it
+most of the time. It keeps the dataset consistent with what the audit engine
+can actually assess, and it is a real end to end use of the detection code.
 
 detect_stack reads a directory, so the two things it looks at, package.json and
 the presence of a Vite config at the root, are fetched and written to a
@@ -33,11 +33,11 @@ stored in this package or anywhere under it.
 
 The alternative was to keep shallow clones in a gitignored directory. The
 manifest was chosen because a clone tree is hundreds of megabytes that cannot
-be committed, goes stale the moment upstream moves, and would leave the thesis
+be committed, goes stale the moment upstream moves, and would leave the study
 describing a dataset nobody else could reconstruct. A full name plus a commit
 sha is reproducible by anyone with a network connection and stays reproducible
 after this project is finished, which is the property that matters for
-published work. Module 5.2 fetches a repository when it needs one, into the
+published work. features.py fetches a repository when it needs one, into the
 cache directory named below, which is gitignored.
 
 Resumability
@@ -72,7 +72,7 @@ DATA = Path("data")
 MANIFEST = DATA / "repos.jsonl"
 CACHE = DATA / "cache"
 
-# SPDX ids this project accepts. Permissive only, per Section 6's use of the
+# SPDX ids this project accepts. Permissive only, per the design's use of the
 # dataset in a written report.
 LICENSES = frozenset({
     "mit",
@@ -272,7 +272,7 @@ def fetch(entry: Entry, into: str | Path = CACHE) -> Path:
     This is what makes a manifest of names and shas a dataset rather than a
     list. Anyone with the manifest can rebuild the exact tree that was
     collected, which is the property the storage decision was made for, and
-    module 5.2 uses it to get a working copy when it needs one.
+    features.py uses it to get a working copy when it needs one.
 
     Fetches only the pinned commit at depth one, so nothing downloads a full
     history it will not read.
@@ -324,7 +324,8 @@ def permissive(repo: dict) -> tuple[bool, str, str]:
 
 
 def stack_of(files: list[str], manifest: str) -> Stack:
-    """Run module 1.2's detection over a repository root fetched from the API.
+    """Run blueprint.py's detection over a repository root fetched from the
+    API.
 
     Only the two things detect_stack reads are written out: package.json, and
     an empty placeholder for whichever Vite config the root actually has. The

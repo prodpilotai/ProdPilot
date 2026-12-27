@@ -1,4 +1,4 @@
-"""Scoring gate tests for Phase 4, modules 4.2 and 4.3.
+"""Scoring gate tests for gate.py.
 
 The module's real job is the multi cycle path, so most of what is here drives
 more than one cycle. A single cycle would exercise the threshold comparison and
@@ -34,16 +34,16 @@ from prodpilot.verify import verifier
 
 SAMPLES = Path(__file__).resolve().parent / "samples"
 
-# The operating point the test artifact carries, the way module 5.4 stores its
+# The operating point the test artifact carries, the way training.py stores its
 # own chosen threshold beside the model.
 OPERATING = 0.3
 
 
 # --------------------------------------------------------------------------
-# Module 4.3 added the model as a third condition beside the audit score. Every
+# gate.py added the model as a third condition beside the audit score. Every
 # test below runs with a real fitted model behind gate.estimate, not a patched
-# number, and with an operating point stored in the artifact the way module 5.4
-# stores its own.
+# number, and with an operating point stored in the artifact the way
+# training.py stores its own.
 #
 # The model is trained here rather than loaded, so this suite never depends on
 # the real dataset. It learns an honest stand in for the real relationship: a
@@ -66,7 +66,7 @@ def artifact(tmp_path_factory) -> Path:
     # sees the same distribution the gate will hand it. Rows are made by
     # failing random subsets of the real ruleset on a real sample, and a row is
     # positive when no critical rule fails and few rules fail overall, which is
-    # an honest stand in for the relationship module 5.4 has to learn.
+    # an honest stand in for the relationship training.py has to learn.
     real = audit.run(SAMPLES / "react_vite_ready")
     ids = [r.rule_id for r in real.results]
     rng = random.Random(11)
@@ -94,7 +94,7 @@ def artifact(tmp_path_factory) -> Path:
 
 @pytest.fixture(autouse=True)
 def wired(artifact, monkeypatch):
-    """Point module 5.5 at the test artifact and forget any held model."""
+    """Point scoring.py at the test artifact and forget any held model."""
     from prodpilot import scoring
 
     monkeypatch.setattr(scoring, "ARTIFACT", artifact)
@@ -139,7 +139,7 @@ def drop_key(path: Path, *keys: str) -> None:
 def test_the_threshold_is_the_production_ready_boundary():
     """No document states a number, so the choice is pinned here.
 
-    Section 6 gives the bands and 90 opens Production Ready. Anything lower
+    The design gives the bands and 90 opens Production Ready. Anything lower
     gates on a band that does not claim the project is deployable.
     """
     assert THRESHOLD == 90
@@ -148,10 +148,10 @@ def test_the_threshold_is_the_production_ready_boundary():
 
 
 def test_the_gate_reads_the_audit_score_for_its_threshold_and_band():
-    """Module 4.3 set out to replace this with the model's probability and
-    could not: no real project reaches a calibrated 0.9, not even with every
-    failing rule fixed, so a gate on that number would never open. The audit
-    score keeps its place and the model is asked beside it."""
+    """gate.py set out to replace this with the model's probability and could
+    not: no real project reaches a calibrated 0.9, not even with every failing
+    rule fixed, so a gate on that number would never open. The audit score
+    keeps its place and the model is asked beside it."""
     result = reaudit.after(SAMPLES / "react_vite_ready")
 
     assert gate.reading(result) == result.score == result.report.score
@@ -188,29 +188,6 @@ def test_the_estimate_comes_from_the_model_not_the_report():
     assert gate.reading(result) == result.score, "the audit score did not move"
 
 
-def test_a_clean_project_the_model_doubts_does_not_deploy():
-    """The third condition on its own: audit clean, no critical failure, and
-    a model estimate below its operating point."""
-    from prodpilot import scoring
-
-    result = rebuilt("react_vite_ready", set())
-
-    class Doubtful:
-        classes_ = [0, 1]
-
-        def predict_proba(self, rows):
-            return [[0.9, 0.1] for _ in rows]
-
-    scoring._held = scoring.Model(Doubtful(), scoring.held().names, "2026-09-12", {},
-                                  threshold=OPERATING)
-
-    ok, why = clears(result)
-
-    assert ok is False
-    assert "meets the threshold" in why, "the audit half passed"
-    assert "10% chance of deploying" in why
-    assert "operating point of 30%" in why
-
 
 def test_a_passing_decision_says_both_numbers():
     ok, why = clears(rebuilt("react_vite_ready", set()))
@@ -232,7 +209,7 @@ def test_a_model_that_cannot_be_loaded_gives_no_estimate(monkeypatch, tmp_path: 
     assert gate.reading(result) == result.score, "the audit score is still read"
 
 
-def test_the_gate_stays_shut_when_there_is_no_model(monkeypatch, tmp_path: Path):
+def test_the_gate_decides_without_a_model(monkeypatch, tmp_path: Path):
     from prodpilot import scoring
 
     monkeypatch.setattr(scoring, "ARTIFACT", tmp_path / "absent.joblib")
@@ -240,8 +217,8 @@ def test_the_gate_stays_shut_when_there_is_no_model(monkeypatch, tmp_path: Path)
 
     passed, why = clears(reaudit.after(SAMPLES / "react_vite_ready"))
 
-    assert passed is False
-    assert "no deployability estimate" in why
+    assert passed is True
+    assert "the project builds" in why and "chance" not in why
 
 
 def test_the_model_is_not_consulted_before_the_audit_passes(monkeypatch):
@@ -256,7 +233,7 @@ def test_the_model_is_not_consulted_before_the_audit_passes(monkeypatch):
 
 
 def test_the_threshold_and_the_blocker_rule_did_not_move():
-    """Module 4.3 added a condition beside these and moved neither of them."""
+    """gate.py added a condition beside these and moved neither of them."""
     import inspect
 
     assert THRESHOLD == 90
@@ -264,7 +241,7 @@ def test_the_threshold_and_the_blocker_rule_did_not_move():
 
 
 def test_the_whole_decision_follows_the_one_score_source(monkeypatch, tmp_path: Path):
-    """The seam module 4.2 built, tested by moving it rather than trusting it.
+    """The seam gate.py built, tested by moving it rather than trusting it.
 
     The project on disk does not change. Making the gate's single score source
     report a different number has to move the score, the band and the readiness
@@ -308,7 +285,7 @@ def test_the_blocker_rule_reads_rule_statuses_not_the_score():
 
 
 def test_no_model_is_used_anywhere_in_this_module():
-    """The gate reaches the model only through module 5.5.
+    """The gate reaches the model only through scoring.py.
 
     It imports no machine learning library and calls no estimator itself, so
     swapping the model never means editing the gate. Checked against the parsed
@@ -332,7 +309,7 @@ def test_no_model_is_used_anywhere_in_this_module():
 
 
 def test_the_ceiling_is_the_loop_s_own_not_a_second_one():
-    """Module 3.1 owns the bound. This module must not restate it."""
+    """loop.py owns the bound. This module must not restate it."""
     import inspect
 
     assert inspect.signature(run).parameters["ceiling"].default == CEILING
@@ -388,7 +365,7 @@ def test_a_low_score_does_not_clear_the_gate():
 
 
 def test_a_critical_failure_blocks_deployment_even_above_the_threshold():
-    """Module 2.4 left this policy here in as many words.
+    """audit.py left this policy here in as many words.
 
     One failed P0 with everything else passing still scores above 90, so a gate
     on the score alone would deploy a project with a critical rule open.
@@ -444,7 +421,7 @@ def test_a_project_already_at_threshold_is_ready_without_changes(tmp_path: Path)
 
 
 def test_a_fixable_project_clears_the_gate_after_one_cycle(tmp_path: Path):
-    """Section 5's first exit criterion, with everything real."""
+    """From a failing audit to an open gate, with everything real."""
     root = copy("react_vite_ready", tmp_path)
     (root / "nginx.conf").unlink()
     before = audit.run(root)
@@ -535,7 +512,7 @@ def test_the_loop_still_improved_the_project(looped):
 
 
 def test_review_records_are_aggregated_across_every_cycle(tmp_path: Path):
-    """Section 5 asks for what remains, not for what one cycle left behind.
+    """The design asks for what remains, not for what one cycle left behind.
 
     ENV-001 only becomes assessable once a first cycle fix reads the port from
     the environment, so it can only fail in a later cycle. The agent here
@@ -560,7 +537,7 @@ def test_review_records_are_aggregated_across_every_cycle(tmp_path: Path):
 
 
 def test_review_records_carry_exact_locations_and_reasons(looped):
-    """Section 5's wording, checked field by field on a real run."""
+    """The design's wording, checked field by field on a real run."""
     _, _, decision = looped
 
     assert decision.review
@@ -627,7 +604,7 @@ def chain(root: Path):
 
 
 def test_the_ceiling_stops_a_run_that_keeps_finding_new_work(tmp_path: Path):
-    """Section 5's second exit criterion, and the reason for the ceiling."""
+    """The loop always ends, and this is the reason for the ceiling."""
     root = copy("node_express_ready", tmp_path)
     (root / ".dockerignore").unlink()
 
@@ -737,7 +714,7 @@ def test_an_undetermined_build_gives_no_estimate_and_keeps_the_gate_shut(monkeyp
     assert gate.estimate(result) == (None, None)
     passed, why = clears(result)
     assert passed is False
-    assert "no deployability estimate" in why
+    assert "whether it builds is unknown: timed out" in why
 
 
 def test_a_build_check_that_cannot_run_keeps_the_gate_shut(monkeypatch):
@@ -757,7 +734,7 @@ def test_a_reaudit_that_does_not_say_where_the_project_is_gives_no_estimate():
 
 
 # --------------------------------------------------------------------------
-# which stacks the model may block
+# the build decides, the model only advises
 # --------------------------------------------------------------------------
 
 
@@ -768,46 +745,41 @@ class Doubtful:
         return [[0.9, 0.1] for _ in rows]
 
 
-def doubting():
+@pytest.mark.parametrize("sample", ["react_vite_ready", "node_express_ready"])
+def test_a_doubting_model_does_not_shut_the_gate(sample: str):
     from prodpilot import scoring
 
     scoring._held = scoring.Model(Doubtful(), scoring.held().names, "2026-09-12", {},
                                   threshold=OPERATING)
-
-
-def test_a_stack_outside_the_veto_is_not_blocked_by_the_model(monkeypatch):
-    """The estimate is still produced and said, but it does not decide."""
-    monkeypatch.setattr(gate, "VETO", frozenset({"node_express"}))
-    doubting()
-
-    ok, why = clears(rebuilt("react_vite_ready", set()))
+    ok, why = clears(rebuilt(sample, set()))
 
     assert ok is True
-    assert "10% chance of deploying" in why
-    assert "advisory for react_vite" in why
+    assert "the project builds" in why and "10%, which is advisory" in why
 
 
-def test_a_stack_inside_the_veto_is_still_blocked_by_the_model(monkeypatch):
-    monkeypatch.setattr(gate, "VETO", frozenset({"react_vite"}))
-    doubting()
-
+def test_a_project_that_does_not_build_is_refused(monkeypatch):
+    monkeypatch.setattr(builds, "cached", lambda root, stack, run=None:
+                        Build("failed", reason="Could not resolve ./App"))
     ok, why = clears(rebuilt("react_vite_ready", set()))
 
     assert ok is False
-    assert "operating point" in why
+    assert "does not build: Could not resolve ./App" in why
 
 
-def test_an_advisory_stack_still_needs_the_audit_half(monkeypatch):
-    """Leaving a stack out of the veto removes the model's say, nothing else."""
-    monkeypatch.setattr(gate, "VETO", frozenset())
+def test_a_project_with_a_critical_failure_is_never_built(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise AssertionError("built")
 
-    ok, why = clears(rebuilt("react_vite_ready", {"SEC-005"}))
-
-    assert ok is False
-    assert "critical rule" in why
+    monkeypatch.setattr(builds, "cached", refuse)
+    assert clears(rebuilt("react_vite_ready", {"SEC-005"}))[0] is False
 
 
-def test_the_veto_names_only_stacks_that_exist():
-    from prodpilot.blueprint import Stack
+def test_the_lockfile_is_brought_in_step_before_the_final_reading(monkeypatch, tmp_path: Path):
+    from prodpilot import lockfile
 
-    assert gate.VETO <= {s.value for s in Stack if s is not Stack.UNRECOGNIZED}
+    asked = []
+    monkeypatch.setattr(lockfile, "refresh", lambda root: asked.append(root) or lockfile.State())
+    root = copy("react_vite_app", tmp_path)
+    run(root, fixer_for(root).resolve)
+
+    assert asked and set(asked) == {root}

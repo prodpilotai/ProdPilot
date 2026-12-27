@@ -38,12 +38,18 @@ parametric, a change built from values read out of the project; 6 are
 delegated, where ProdPilot supplies a boundary and the agent writes the change.
 A fix counts only when the rule's own checker passes again on the files on
 disk. Each rule gets three attempts, and a fix that breaks a rule which passed
-before it is reverted and sent to manual review.
+before it is reverted and sent to manual review. An attempt that fixed one place
+of several is not counted against the three. Every template is fitted to the
+project's parsed source first: its app's own name, its module format, the order
+of its middleware. Where the source does not settle that, the fix is refused with
+the reason. A checker answers only for its rule; `prodpilot verify --behaviour`
+runs the project before and after and compares what it does.
 
 **Gate.** The project may deploy only when no critical rule fails, the audit
-score is at least 90, and the model's estimate that it will really deploy is at
-or above the model's operating point. The fix loop runs again while the gate
-stays shut, up to five cycles.
+score is at least 90, and the project builds with Render's own build command. The
+model's estimate that it will really deploy is shown beside the decision and does
+not make it. The fix loop runs again while the gate stays shut, up to five
+cycles, and the lockfile is brought in step with `package.json` after each one.
 
 **ProdPush.** The gate, pre-flight checks, environment sealing, a local Docker
 build test, a push of the generated files, the Render deployment, deploy
@@ -60,14 +66,17 @@ Its 26 features are 25 counts derived from the audit, and whether the project
 builds. The build result comes from `prodpilot.builds`, which runs Render's own
 build command in a Linux container, from a read only copy of the project, with
 the Node version Render would choose. The gate runs the same check on the
-project it is judging whenever it needs the model's estimate.
+project it is judging.
 
 The estimator is a HistGradientBoostingClassifier with sigmoid calibration and a
 monotonic constraint: clearing a failing rule, or a build starting to succeed,
 can never lower the estimate. Training checks this on every row and refuses a
-model that breaks it. On held out projects it scores a ROC AUC of 0.909, 0.852
-within React and 0.913 within Express. The full evaluation, and how the gate
-policy was decided from it, is in [evaluation.md](evaluation.md).
+model that breaks it. Evaluated with whole repositories held out, its design
+scores a ROC AUC of 0.895 (95% interval 0.845 to 0.934), which cannot be told
+apart from the plain rule that the project builds, so since 2.0.0 the gate asks
+for the build and the estimate is advisory. The 1.x evaluation, whose split let
+rows of one repository fall on both sides, is kept in
+[evaluation.md](evaluation.md).
 
 The model the gate uses ships inside the package, at
 `src/prodpilot/model/model.joblib`, so an installed ProdPilot needs nothing

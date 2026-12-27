@@ -1,10 +1,9 @@
 """Command line entry point for ProdPilot.
 
 Exposes the MCP server as a launchable command so an MCP client can start it as
-a subprocess. Section 9 of the Complete Solution Document specifies Typer for
-the CLI.
+a subprocess. The design specifies Typer for the CLI.
 
-Also carries the operator facing commands from module 1.3, setup and doctor,
+Also carries the operator facing commands from config.py, setup and doctor,
 which manage credentials and report on prerequisites.
 """
 
@@ -379,6 +378,42 @@ def fix(
         typer.echo("")
     diffs = sum(1 for p in planned if p.kind == preview.DIFF)
     typer.echo(f"{len(planned)} rule(s) previewed, {diffs} with a diff. Nothing was written.")
+
+
+@app.command()
+def verify(
+    project: str = typer.Argument(".", help="The project to check. Defaults to the current directory."),
+    behaviour: bool = typer.Option(False, "--behaviour",
+                                   help="Run the project as it was and as it is, and compare what it does."),
+    baseline: str = typer.Option("HEAD", "--baseline", help="The Git ref to compare with."),
+    as_json: bool = typer.Option(False, "--json", help="Machine-readable result on stdout."),
+) -> None:
+    """Check that changes left what the project does as it was.
+
+    Installs and starts both copies in containers, sends both the same GET
+    requests, and compares status, content type and the shape of JSON answers.
+    Exits 0 when nothing changed, 1 when something did, and 2 when it could not
+    be judged.
+    """
+    import json
+
+    from prodpilot import behaviour as check
+    from prodpilot.builds import BuildError
+    from prodpilot.ci import CIError
+    from prodpilot.detection import DetectionError
+
+    configure_logging()
+    if not behaviour:
+        typer.secho("prodpilot verify checks behaviour, so pass --behaviour. To check the rules, "
+                    "use prodpilot audit.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    try:
+        found = check.check(project, baseline)
+    except (BuildError, CIError, DetectionError, NotADirectoryError, OSError, ValueError) as exc:
+        typer.secho(f"prodpilot verify: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    typer.echo(json.dumps(found.to_dict(), indent=2) if as_json else found.summary())
+    raise typer.Exit(code=2 if not found.judged else 0 if found.same else 1)
 
 
 @app.command()

@@ -1,4 +1,4 @@
-"""CI/CD wiring tests for Phase 6 module 6.8.
+"""CI/CD wiring tests for cicd.py.
 
 Nothing here reaches GitHub or Render. The transport is injected and every
 response is built from the shapes GitHub's published REST reference describes.
@@ -267,7 +267,7 @@ def test_the_workflow_reads_every_value_from_secrets():
 
 def test_the_workflow_triggers_the_deploy_through_renders_api():
     """Render publishes the deploy hook only in its dashboard, so the pipeline
-    uses the Trigger Deploy endpoint module 6.5 already calls."""
+    uses the Trigger Deploy endpoint render.py already calls."""
     text = workflow()
 
     assert f"{RENDER}/services/" in text
@@ -640,7 +640,7 @@ def test_the_pushed_workflow_checks_the_path_it_was_given(project: Path, keys):
 
 
 def test_the_push_is_module_6_4s_and_not_a_second_one():
-    """The workflow path is already in 6.4's derived GENERATED set."""
+    """The workflow path is already in the derived GENERATED set."""
     source = Path(cicd.__file__).read_text(encoding="utf-8")
 
     assert WORKFLOW in push.GENERATED
@@ -650,7 +650,7 @@ def test_the_push_is_module_6_4s_and_not_a_second_one():
 
 
 def test_a_workflow_that_is_not_active_is_not_ok(project: Path, keys):
-    """Section 7 asks for verified active, not merely generated."""
+    """The design asks for verified active, not merely generated."""
     secret, pub = keys
 
     result, _ = wired(project, keys, api=Api(pub, state="disabled_manually"))
@@ -668,7 +668,7 @@ def test_verification_is_a_real_call_not_an_assumption(project: Path, keys):
 
 
 def test_the_secrets_are_set_before_the_workflow_is_verified(project: Path, keys):
-    """Section 7.1: a workflow file does nothing until the secrets exist."""
+    """The design: a workflow file does nothing until the secrets exist."""
     _, api = wired(project, keys)
 
     order = [url for _, url in api.calls]
@@ -714,7 +714,8 @@ def test_a_directory_that_is_not_a_project_is_refused(tmp_path: Path, keys):
 
 
 def test_an_unusable_repository_key_stops_stage_eight_with_a_reason(project):
-    """Found by module 7.3's run: a key PyNaCl cannot read raised out of prodpush.run."""
+    """Found by the full-chain run: a key PyNaCl cannot read raised out of
+    prodpush.run."""
     result, _ = wired(project, (None, "not-a-real-public-key"))
 
     assert result.ok is False

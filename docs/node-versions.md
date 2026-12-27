@@ -20,15 +20,12 @@ what it found under `blueprint.node`, with any notice under `blueprint.notices`.
 
 ## Which version a generated file uses
 
-| What the project declares | The Dockerfile and workflow use |
+| What the project declares | The Dockerfile, workflow and `engines` pin use |
 | --- | --- |
-| One major on an LTS line: 20, 22, 24 or 26, such as `22`, `^24`, `>=20 <21`, `lts/jod` | that major |
-| Nothing | Node 24, Render's default for new services and the Active LTS line |
-| One major that is not a supported LTS line, such as `18` or `25` | Node 24, with a notice |
-| A range spanning more than one major, or with no upper bound, such as `>=18` | nothing: the contract refuses and lists the supported majors the range allows |
-
-An unbounded range is refused rather than resolved because Render resolves it to
-the newest release, which changes over time.
+| Nothing | Node 24, Render's default for new services and an Active LTS line |
+| Anything that allows 24, such as `>=18`, `^24` or `lts/*` | Node 24 |
+| Anything else that allows a supported LTS line, such as `22`, `>=20 <21` or `lts/jod` | the newest of 20, 22 and 26 it allows |
+| Only versions that are not a supported LTS line, such as `18` or `25` | nothing: the contract refuses, because moving the project is its owner's decision |
 
 The LTS lines and their end-of-life dates come from the Node.js release schedule:
 Node 20 reached end of life on 30 April 2026, Node 22 ends on 30 April 2027,
@@ -41,10 +38,8 @@ different places, gets an informational notice in `prodpilot audit`, in every
 report format, and from the detection tool. A notice is not a rule. It does not
 change the score and does not block the gate.
 
-Rule BLD-005 belongs to the frozen 1.x ruleset and still asks `package.json` to
-pin Node 20. The notice says so when it applies. That rule changes in 2.0, with a
-new model and a new evaluation, because changing it in 1.x would change scores
-and the model's inputs.
+Rule BLD-005 asks `package.json` to pin one supported LTS line. Up to 1.x it asked
+for Node 20, which has since reached end of life.
 
 ## What did not change
 

@@ -1,15 +1,15 @@
 """Behaviour baseline for every committed sample project.
 
-Records, for each project under tests/samples, what 1.0.0 decided about it: the
+Records, for each project under tests/samples, what 2.0.0 decided about it: the
 detected stack, the score and band, every rule's verdict, the fix contract each
-failing rule produces, and the gate's decision. Later releases must reproduce
+failing rule produces, and the gate's decision. Later 2.x releases must reproduce
 this record exactly, except for differences a module documents in
 tests/baseline/allowed.json. Each documented difference names the rules whose
 fix contracts it touches and the exact text substitutions it makes. The
 substitutions are applied to the stored record before comparing, so anything
 else that changed in those contracts is still reported.
 
-The gate asks whether the project builds before it consults the model, and that
+The gate asks whether the project builds, and that
 check runs Render's build command in Docker. A baseline that needs Docker cannot
 run on every CI runner, and a build that depends on the npm registry is not
 deterministic. So the gate is evaluated twice per project, once as if the build
@@ -18,7 +18,7 @@ reach for that project without running a build.
 
 Usage:
     python tests/regress.py           compare against the stored baseline
-    python tests/regress.py --write   write the baseline (only from 1.0.0)
+    python tests/regress.py --write   write the baseline (only from 2.0.0)
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from prodpilot.server import FIX_ERRORS
 
 HERE = Path(__file__).resolve().parent
 SAMPLES = HERE / "samples"
-BASELINE = HERE / "baseline" / "v1_0_0.json"
+BASELINE = HERE / "baseline" / "v2_0_0.json"
 ALLOWED = HERE / "baseline" / "allowed.json"
 
 
@@ -66,7 +66,7 @@ def built_as(outcome: str):
 
 
 def record(root: Path) -> dict:
-    """Everything 1.0.0 decides about one project, without writing to it."""
+    """Everything 2.0.0 decides about one project, without writing to it."""
     report = audit.run(root)
     contracts: dict[str, dict] = {}
     for issue in report.issues:
@@ -166,12 +166,12 @@ def main(argv: list[str]) -> int:
     stored = json.loads(BASELINE.read_text(encoding="utf-8"))
     raw = differences(stored, current)
     for line in raw:
-        print(f"differs from 1.0.0: {line}")
+        print(f"differs from 2.0.0: {line}")
     allow = allowed()
     bad = differences(expected(stored, allow), current)
     for line in bad:
         print(f"UNEXPLAINED: {line}")
-    print(f"{len(current)} projects, {len(raw)} difference(s) from 1.0.0, "
+    print(f"{len(current)} projects, {len(raw)} difference(s) from 2.0.0, "
           f"{len(bad)} not explained by {ALLOWED.name}")
     return 1 if bad else 0
 

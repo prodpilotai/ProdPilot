@@ -1,4 +1,4 @@
-"""Docker build test tests for Phase 6 module 6.3.
+"""Docker build tests for buildtest.py.
 
 Two layers, kept apart on purpose.
 
@@ -8,9 +8,9 @@ what the code will actually see rather than against wording invented to match
 them. Those tests need no daemon and always run.
 
 The build tests need a Docker daemon and are skipped without one. They build
-real images, run real containers and probe a real port. Section 7 stage 3 is
-entirely about what happens on the developer's machine, so testing it against a
-mocked daemon would be testing something else.
+real images, run real containers and probe a real port. Stage 3 of the deploy
+is entirely about what happens on the developer's machine, so testing it
+against a mocked daemon would be testing something else.
 """
 
 from __future__ import annotations
@@ -176,7 +176,7 @@ def test_any_other_failing_step_reads_as_a_build_script_failure(command: str):
 
 
 def test_output_that_matches_nothing_is_not_classified():
-    """The mitigation Section 12 names, and the reason review exists."""
+    """The mitigation the design names, and the reason review exists."""
     fault, line = classify("no space left on device\nthe daemon gave up\n")
 
     assert fault is None
@@ -248,7 +248,7 @@ def test_a_successful_build_is_neither():
 
 
 def test_the_raw_log_is_never_offered_as_actionable():
-    """Section 12: unmatched errors never enter the loop as raw text."""
+    """The design: unmatched errors never enter the loop as raw text."""
     made = Build("p", False, detail="a line", log="thousands of lines")
 
     assert "log" not in made.to_dict()
@@ -318,7 +318,7 @@ def project(tmp_path: Path, dockerfile: str, files: dict[str, str] | None = None
 
 @needs_docker
 def test_a_real_project_builds_runs_and_answers_health():
-    """Section 7 stage 3's success path, end to end on this machine."""
+    """Stage 3 of the deploy's success path, end to end on this machine."""
     result = run(OK, env={"PORT": "3000"}, wait=40)
 
     assert result.ok is True, result.detail
@@ -437,7 +437,7 @@ def test_an_unclassifiable_failure_goes_to_review(tmp_path: Path):
 
 
 def test_the_port_given_follows_the_project_then_the_image_then_render():
-    """Found by module 7.3's full-chain run, where stage 3 refused projects Render runs.
+    """Found by running the whole chain, where stage 3 refused projects Render runs.
 
     A PORT the project sealed wins. Else the port the image exposes, so an
     application reading PORT listens where the image says. Else Render's own
@@ -491,7 +491,7 @@ def test_the_demo_with_no_env_file_answers_health():
 
 
 # --------------------------------------------------------------------------
-# more than one published port, and a container that stops (module 7.3)
+# more than one published port, and a container that stops (the full-chain run)
 # --------------------------------------------------------------------------
 
 
@@ -607,7 +607,8 @@ def test_a_failed_build_with_no_output_keeps_the_short_summary():
 
 
 def test_an_unhealthy_container_says_why_in_its_summary():
-    """The stage that stops on it reports the summary, found by module 7.3's run."""
+    """The stage that stops on it reports the summary, found by the full-chain
+    run."""
     crashed = Build("demo", True, image="tag", health=Health(
         False, "", None, "the container exited on start with code 1: Error: Cannot find module"))
 

@@ -1,10 +1,10 @@
-"""Collect the implementation facts the paper states, from the artefact itself.
+"""Collect the implementation facts the evaluation states, from the artefact itself.
 
 Every value written here is read from the repository, the data directory or a
 live stdio session with the server, never typed in. Run from the repository
 root:
 
-    python tests/facts.py docs/revision
+    python tests/facts.py data/revision/results
 
 It writes facts.json and facts.md into the named directory. Facts that need a
 service this script cannot reach, such as the GitHub workflow run history, are
@@ -143,7 +143,7 @@ def markdown(found: dict) -> str:
     lines = [
         "# Implementation facts",
         "",
-        "Collected by `python tests/facts.py docs/revision` from the repository,",
+        "Collected by `python tests/facts.py data/revision/results` from the repository,",
         "the data directory and a live stdio session with the server.",
         "",
         "| Fact | Value |",
@@ -192,4 +192,4 @@ def main(out: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "docs/revision")
+    main(sys.argv[1] if len(sys.argv) > 1 else "data/revision/results")

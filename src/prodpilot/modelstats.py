@@ -1,8 +1,8 @@
 """Evidence for the deployability model beyond a single held out split.
 
-Module 5.4 reported the promoted model, D, on one stratified split. This module
-adds what that report could not show on its own, all on the same data, the same
-split and the same seed:
+training.py reported the promoted model, D, on one stratified split. This
+module adds what that report could not show on its own, all on the same data,
+the same split and the same seed:
 
 - compliance baselines, the audit score alone and the rule-only gate, which
   answer RQ4 without training a model on compliance labels;
@@ -46,7 +46,7 @@ SCHEMES = {
     "equal": dict(zip(LEVELS, (1, 1, 1, 1, 1, 1))),
     "linear": dict(zip(LEVELS, (6, 5, 4, 3, 2, 1))),
 }
-# Model E as module 5.4 recorded it in data/evaluation.json.
+# Model E as training.py recorded it in data/evaluation.json.
 E_PARAMS = {"n_estimators": 100, "learning_rate": 0.1, "max_depth": 3,
             "min_samples_leaf": 1, "subsample": 0.8}
 

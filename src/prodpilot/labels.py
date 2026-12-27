@@ -1,26 +1,26 @@
-"""Outcome labelling, Phase 5 module 5.3.
+"""Outcome labelling.
 
-Scope is one question per row of module 5.2's feature matrix: does this project
-actually deploy on Render and pass the post-deploy smoke test. Section 6 is
+Scope is one question per row of features.py's feature matrix: does this project
+actually deploy on Render and pass the post-deploy smoke test. The design is
 explicit that the label comes from that real outcome and not from rule
 compliance or the audit score, because a model trained on the audit engine's own
-opinion would only learn to repeat it. Module 5.2 already protected the input
+opinion would only learn to repeat it. features.py already protected the input
 side by leaving the audit score out of its 25 features. This module protects the
 output side.
 
 Why the chain stops at deploy and smoke
 ----------------------------------------
-Section 6 words the label as whether a project deploys on Render and passes the
-post-deploy smoke tests. That is ProdPush stages 5, 6 and 7. Stages 2 and 3 are
-prerequisites of ProdPush, not of the label.
+The design words the label as whether a project deploys on Render and passes
+the post-deploy smoke tests. That is ProdPush stages 5, 6 and 7. Stages 2 and 3
+are prerequisites of ProdPush, not of the label.
 
-That distinction decides the dataset. Of module 5.2's 499 real repositories, 475
-carry no .env for stage 2 to seal and 445 carry no Dockerfile for stage 3 to
+That distinction decides the dataset. Of features.py's 499 real repositories,
+475 carry no .env for stage 2 to seal and 445 carry no Dockerfile for stage 3 to
 build. Letting either stage decide the label would mark roughly 96 percent of
 the dataset negative on file presence alone, and failed_environment and
 failed_build are two of the 25 features, so the label would be a near
-deterministic function of its own inputs. That is precisely the circularity
-Section 6 forbids.
+deterministic function of its own inputs. That is precisely the circularity the
+design forbids.
 
 So stages 2 and 3 run whenever the project has the file they need, and their
 result is recorded on the row for anyone auditing the dataset later, but only
@@ -39,9 +39,9 @@ trusting that the delete calls worked.
 
 Why the commit is pinned
 -------------------------
-Module 5.2 extracted its features from a pinned commit. A label taken from
+features.py extracted its features from a pinned commit. A label taken from
 whatever the branch points at today would describe different code, and the join
-between features and labels would quietly be wrong. Module 6.5's deploy_at
+between features and labels would quietly be wrong. render.py's deploy_at
 carries the commit through to Render's own commitId field.
 
 Why no third party repository is ever pushed to
@@ -56,7 +56,7 @@ negatives are recorded as exclusions rather than guessed at.
 Exclusions are not negatives
 -----------------------------
 A repository whose pinned commit no longer resolves, or whose working copy is
-missing, tells us nothing about its production quality. Module 5.2 already
+missing, tells us nothing about its production quality. features.py already
 reported one such repository rather than dropping it. Those rows are written to
 a separate exclusions file with the reason, and never reach the training set as
 a zero.
@@ -108,9 +108,9 @@ BUILD = "npm install && npm run build"
 PUBLISH = "dist"
 
 # Where each stack answers when it is working. An Express project serves
-# /health, which module 2.2's OBS-001 requires of it. A built front end has no
-# such route and serves its application at the root, so asking it for /health
-# gets a 404 from a site that is working perfectly well.
+# /health, which astchecks.py's OBS-001 requires of it. A built front end has
+# no such route and serves its application at the root, so asking it for
+# /health gets a 404 from a site that is working perfectly well.
 ROOT = "/"
 
 BRANCH = "main"
@@ -137,7 +137,7 @@ DECIDES = "health probe"
 def scored(live: bool, failed: Iterable[str]) -> int:
     """The label: did this project deploy and then serve /health.
 
-    Section 6 words the label as deploying on Render and passing the post
+    The design words the label as deploying on Render and passing the post
     deploy smoke tests. Read strictly, that is a conjunction of five checks,
     and measuring it produced no positive label at all: 52 real repositories,
     52 negatives, nothing for a classifier to learn from. Seven of them did
@@ -148,7 +148,7 @@ def scored(live: bool, failed: Iterable[str]) -> int:
     So the label is the deployment outcome plus the one check that says the
     service actually serves what it claims to. This is still a real world fact
     about the running project rather than anything the audit engine believes,
-    which is the property Section 6 exists to protect.
+    which is the property the design exists to protect.
 
     This is a deviation from the canonical wording and is deliberate. It is
     recorded here, in the commit that made it, and in the row itself: because
@@ -160,7 +160,7 @@ def scored(live: bool, failed: Iterable[str]) -> int:
 
 
 def strictly(live: bool, failed: Iterable[str]) -> int:
-    """Section 6's label read strictly, for comparing the two."""
+    """The design's label read strictly, for comparing the two."""
     return 1 if live and not set(failed) else 0
 
 
@@ -242,7 +242,7 @@ class Step:
 
 @dataclass(frozen=True)
 class Label:
-    """One row's real outcome, traceable back to module 5.2's row."""
+    """One row's real outcome, traceable back to features.py's row."""
 
     name: str
     kind: str
@@ -259,12 +259,12 @@ class Label:
 
     @property
     def strict(self) -> int:
-        """Section 6's five check label, recomputed from what was recorded."""
+        """The design's five check label, recomputed from what was recorded."""
         return strictly(self.live, self.failed)
 
     @property
     def key(self) -> tuple[str, str, str]:
-        """The identity module 5.2 already tracks."""
+        """The identity features.py already tracks."""
         return (self.name, self.kind, self.rule_id)
 
     def to_dict(self) -> dict[str, object]:
@@ -348,7 +348,7 @@ Listing = Callable[[], list]
 
 
 def workdir(name: str, kind: str) -> Path:
-    """Where module 5.2's working copy for one row lives."""
+    """Where features.py's working copy for one row lives."""
     if kind == NEGATIVE:
         return NEGATIVES / name
     return CACHE / name.replace("/", "__")
@@ -371,7 +371,7 @@ def serves(stack: str) -> tuple[str, str, str, str]:
     Returns the build command, the start command, the publish path, and the
     path to probe.
 
-    Section 1 supports two stacks and they are deployed differently. A React
+    The design supports two stacks and they are deployed differently. A React
     Vite project produces static files and has no process to run, so asking a
     provider to start one fails every time. Sending both as long running
     services made every React row in the first batches a false negative, which
@@ -401,7 +401,7 @@ def branch_of(name: str, ask: Callable[[str], object] | None = None,
     module exists to avoid.
 
     Answers are remembered, because a repository's default branch does not
-    change during a batch and the rate limit is shared with module 5.1.
+    change during a batch and the rate limit is shared with dataset.py.
     """
     if seen is not None and name in seen:
         return seen[name]
@@ -425,7 +425,7 @@ def branch_of(name: str, ask: Callable[[str], object] | None = None,
 
 
 def check(root: Path) -> Step:
-    """Stage 1, module 6.1, on the working copy."""
+    """Stage 1, preflight.py, on the working copy."""
     result = preflight.run(root)
     if result.ready:
         return Step(Stage.PREFLIGHT, True, True, result.summary())
@@ -434,7 +434,7 @@ def check(root: Path) -> Step:
 
 
 def seal(root: Path) -> Step:
-    """Stage 2, module 6.2, only when there is a .env to seal."""
+    """Stage 2, sealing.py, only when there is a .env to seal."""
     if not (root / sealing.ENV).is_file():
         return Step(Stage.SEALING, False, False,
                     f"not applicable, the project has no {sealing.ENV}")
@@ -444,7 +444,7 @@ def seal(root: Path) -> Step:
 
 
 def image(root: Path) -> Step:
-    """Stage 3, module 6.3, only when there is a Dockerfile to build.
+    """Stage 3, buildtest.py, only when there is a Dockerfile to build.
 
     Named for what it produces rather than for the verb, so it does not
     collide with the build command a service is created with.
@@ -526,9 +526,9 @@ def label_one(name: str, kind: str, rule_id: str, commit: str, provider,
         steps.append(Step(Stage.DEPLOY, True, True,
                           f"service {made.service_id} at {made.url}"))
 
-        # Render scopes a deploy to its service, so module 6.5 addresses one as
+        # Render scopes a deploy to its service, so render.py addresses one as
         # service/deploy. The create call returns the two halves separately and
-        # it is the caller that joins them, which is what module 6.9's chain
+        # it is the caller that joins them, which is what the provider chain
         # test already does.
         watched = monitor.watch(provider, f"{made.service_id}/{made.deploy_id}",
                                 limit=limit, sleep=sleep, clock=clock)
@@ -623,8 +623,8 @@ class Mirror:
     ProdPilot controls gives every negative a URL and a commit of its own,
     without pushing to anybody else's repository.
 
-    The commit here is the mirror's commit, not module 5.2's. They describe the
-    same tree, but only the mirror's exists on the remote Render reads.
+    The commit here is the mirror's commit, not features.py's. They describe
+    the same tree, but only the mirror's exists on the remote Render reads.
     """
 
     url: str
@@ -646,9 +646,9 @@ def read_mirror(url: str, path: str | Path) -> Mirror:
 def run(rows: Iterable[dict], provider, remove: Remove,
         listing: Listing | None = None, mirror: Mirror | None = None,
         **kw) -> Batch:
-    """Label a batch of module 5.2's rows, tearing every service down.
+    """Label a batch of features.py's rows, tearing every service down.
 
-    rows are module 5.2's own dictionaries, so nothing here re-derives an
+    rows are features.py's own dictionaries, so nothing here re-derives an
     identity the feature matrix already fixed.
     """
     labels: list[Label] = []
@@ -709,9 +709,9 @@ def clear(listing: Listing, remove: Remove) -> tuple[str, ...]:
 
 
 def join(rows: Iterable[dict], labels: Iterable[Label]) -> list[dict]:
-    """Attach each real outcome to module 5.2's feature row.
+    """Attach each real outcome to features.py's feature row.
 
-    Joined on the identity 5.2 already tracks, name, kind and rule_id together,
+    Joined on the identity features.py already tracks, name, kind and rule_id together,
     because a repository name alone is not unique once its negatives exist. A
     feature row with no label is left out rather than defaulted, since a guessed
     label is worse than a smaller training set.
@@ -787,13 +787,13 @@ def pick(rows: Iterable[dict], count: int, seed: int = SEED) -> list[dict]:
 
 
 def read_rows(path: str | Path) -> list[dict]:
-    """Module 5.2's feature matrix, as it was written."""
+    """features.py's feature matrix, as it was written."""
     lines = Path(path).read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
 
 
 def write(records: Iterable, path: str | Path) -> Path:
-    """One record per line, the same shape modules 5.1 and 5.2 write."""
+    """One record per line, the same shape dataset.py and features.py write."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w", encoding="utf-8") as handle:

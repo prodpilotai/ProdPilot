@@ -1,12 +1,12 @@
-"""Git push tests for Phase 6 module 6.4.
+"""Git push tests for push.py.
 
 Every push here goes to a real local bare repository. Nothing in this file
 touches a real GitHub remote or the network, and the token used is a made up
 string that no server ever sees.
 
 The load bearing test is the one that proves .env.production is never staged.
-Section 2.1 principle 5 is the reason module 6.2 exists, and a push that
-committed the sealed file would undo it in one command.
+The design is the reason sealing.py exists, and a push that committed the
+sealed file would undo it in one command.
 """
 
 from __future__ import annotations
@@ -278,7 +278,7 @@ def test_every_remote_form_becomes_https(remote: str, expected: str):
 
 
 def test_a_local_remote_needs_no_token(tmp_path: Path):
-    """Module 6.1 confirms the origin is GitHub before this stage runs."""
+    """preflight.py confirms the origin is GitHub before this stage runs."""
     remote = bare(tmp_path)
 
     url, carries = target(str(remote), TOKEN)
@@ -403,7 +403,7 @@ def test_a_permission_failure_is_told_apart(output: str):
 
 
 def test_the_three_failures_are_distinguishable():
-    """Section 7 asks for auth failures handled explicitly, not one error."""
+    """The design asks for auth failures handled explicitly, not one error."""
     auth = classify("fatal: Authentication failed for 'https://github.com/o/r'")[0]
     permission = classify("remote: Permission to o/r.git denied to someone")[0]
     rejected = classify("! [rejected] main -> main (non-fast-forward)")[0]

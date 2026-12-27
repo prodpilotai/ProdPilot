@@ -1,10 +1,10 @@
 """File existence and content checks for the audit engine.
 
-Scope is Phase 2 module 2.3, covering every rule in the frozen store whose
-check_type is file_existence or entropy_scan. Nothing is fixed and nothing is
-scored. Fix generation is Phase 3 and score computation is module 2.4.
+Covers every rule in the frozen store whose check_type is file_existence or
+entropy_scan. Nothing is fixed and nothing is scored. Fixes come from the fix
+loop and the score from audit.py.
 
-Every check maps to a rule that already exists from module 2.1, by rule_id. No
+Every check maps to a rule that already exists from rules.py, by rule_id. No
 rule is defined here.
 
 Half of these rules read file content rather than only testing for presence,
@@ -13,8 +13,8 @@ parser required, not the question asked. Anything answered by reading lines from
 a known configuration file belongs here, whether it asks "is this file present"
 or "does this file say this".
 
-Finding and Status come from the shared findings module, so module 2.4
-receives one shape from the whole audit engine.
+Finding and Status come from the shared findings module, so audit.py receives
+one shape from the whole audit engine.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from prodpilot import nodever
 from prodpilot.findings import Finding, Status
 from prodpilot.blueprint import Stack
 from prodpilot.detection import detect_stack
@@ -284,9 +285,9 @@ def has_engine(p: Project, rule: str) -> Finding:
     if not node:
         return Finding(rule, Status.FAIL, "package.json", None,
                        "engines.node is not set, so the platform picks the runtime version")
-    if "20" not in str(node):
+    if nodever.single(str(node)) not in nodever.SUPPORTED:
         return Finding(rule, Status.FAIL, "package.json", None,
-                       f"engines.node is {node}, which does not pin Node 20 LTS")
+                       f"engines.node is {node}, which does not pin one supported LTS release line")
     return Finding(rule, Status.PASS, "package.json", None, f"engines.node is {node}")
 
 
@@ -317,13 +318,18 @@ def has_nonroot(p: Project, rule: str) -> Finding:
     blocked = docker_guard(p, rule)
     if blocked:
         return blocked
+    # Only the last stage runs, and in it the last USER is the one in force.
+    who = None
     for line in lines_of(p.dockerfile):
-        if line.upper().startswith("USER "):
+        if line.upper().startswith("FROM "):
+            who = None
+        elif line.upper().startswith("USER "):
             who = line.split(None, 1)[1].strip()
-            if who.lower() in ("root", "0"):
-                return Finding(rule, Status.FAIL, "Dockerfile", None,
-                               "the image explicitly runs as root")
-            return Finding(rule, Status.PASS, "Dockerfile", None, f"runs as {who}")
+    if who and who.split(":")[0].lower() in ("root", "0"):
+        return Finding(rule, Status.FAIL, "Dockerfile", None,
+                       "the image explicitly runs as root")
+    if who:
+        return Finding(rule, Status.PASS, "Dockerfile", None, f"runs as {who}")
     return Finding(rule, Status.FAIL, "Dockerfile", None,
                    "no USER instruction, so the process runs as root")
 
@@ -363,7 +369,7 @@ def has_health_path(p: Project, rule: str) -> Finding:
 
 
 # A location block's own logging does not describe the server's. ProdPilot's own
-# nginx template turns access logging off for /health alone, which module 7.3's
+# nginx template turns access logging off for /health alone, which the
 # full-chain run found failing OBS-006 as though logging were off everywhere.
 LOCATION = re.compile(r"location\b[^{]*\{[^{}]*\}")
 

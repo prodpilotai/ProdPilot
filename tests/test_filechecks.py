@@ -1,7 +1,7 @@
-"""File existence and entropy tests for Phase 2 module 2.3.
+"""File existence and entropy tests for filechecks.py.
 
-Same shape as the module 2.2 tests. Fixtures were built to pass and to fail, so
-both outcomes are proven for every rule rather than only the happy path.
+Same shape as the astchecks.py tests. Fixtures were built to pass and to fail,
+so both outcomes are proven for every rule rather than only the happy path.
 
 The entropy tests matter most. A scanner that misses secrets is useless and one
 that cries wolf gets switched off, so both directions are measured, the second
@@ -288,7 +288,7 @@ def test_a_reported_secret_is_masked():
 
 
 def test_borderline_value_is_reported_not_dropped():
-    """Section 4.1 requires an ambiguous case to be surfaced rather than guessed."""
+    """The design requires an ambiguous case to be surfaced rather than guessed."""
     hit = Hit("x.js", 1, "abcdefghijklmnopqrst", "borderline", 4.3, True)
 
     assert hit.borderline
@@ -417,7 +417,7 @@ def test_history_scan_raises_outside_a_repository(tmp_path: Path):
 
 
 # --------------------------------------------------------------------------
-# output shape for module 2.4
+# output shape for audit.py
 # --------------------------------------------------------------------------
 
 
@@ -432,7 +432,7 @@ def test_findings_match_the_shape_the_ast_checks_produce():
 
 
 # --------------------------------------------------------------------------
-# logging turned off for one location only (module 7.3)
+# logging turned off for one location only (the full-chain run)
 # --------------------------------------------------------------------------
 
 REACT_MANIFEST = '{"dependencies":{"react":"1","react-dom":"1"},"devDependencies":{"vite":"1"}}'
@@ -454,7 +454,8 @@ def test_logging_off_for_one_location_only_passes(tmp_path: Path):
 
 
 def test_the_nginx_conf_prodpilot_writes_passes_its_own_logging_rule(tmp_path: Path):
-    """Found by module 7.3: every React project ProdPilot repaired failed OBS-006."""
+    """Found by the full-chain run: every React project ProdPilot repaired failed
+    OBS-006."""
     from prodpilot import templates
 
     assert logging_of(tmp_path, templates.get("BLD-009").content).status is Status.PASS

@@ -1,10 +1,10 @@
-"""Pre-flight and provider interface tests for Phase 6 module 6.1.
+"""Pre-flight and provider interface tests for preflight.py.
 
 The four checks are independent, so each is driven passing and failing on its
 own, and then together, against real Git repositories created in a temporary
 directory rather than mocked.
 
-The credential checks read module 1.3's store, so they are pointed at a
+The credential checks read config.py's store, so they are pointed at a
 temporary config home rather than the developer's real one. No test reads or
 writes a real credential.
 """
@@ -47,7 +47,7 @@ def repo(root: Path, origin: str | None = "https://github.com/octo/api.git") -> 
 
 @pytest.fixture
 def store(tmp_path: Path, monkeypatch):
-    """Point module 1.3's store at a temporary home, never the real one."""
+    """Point config.py's store at a temporary home, never the real one."""
     monkeypatch.setenv(config.CONFIG_HOME_ENV_VAR, str(tmp_path / "home"))
     return tmp_path / "home"
 
@@ -184,7 +184,7 @@ def test_the_accepted_hosts_are_github_only():
 
 
 # --------------------------------------------------------------------------
-# the two credential checks, read through module 1.3
+# the two credential checks, read through config.py
 # --------------------------------------------------------------------------
 
 
@@ -247,7 +247,7 @@ def test_no_secret_value_is_ever_reported(tmp_path: Path, store):
 
 
 def test_the_fix_points_at_module_1_3_rather_than_a_new_prompt():
-    """Section 7 says missing items are collected by the existing setup flow."""
+    """The design says missing items are collected by the existing setup flow."""
     assert SETUP == "prodpilot setup"
     source = Path(preflight.__file__).read_text(encoding="utf-8")
     for word in ("getpass", "input(", "typer.prompt", "save_credentials"):
@@ -364,7 +364,7 @@ def test_a_hanging_git_command_is_reported_not_raised(tmp_path: Path, store, mon
 
 
 def test_the_interface_has_exactly_the_four_methods_the_document_names():
-    """Section 7.2: deploy, poll_status, get_logs, set_env."""
+    """The design: deploy, poll_status, get_logs, set_env."""
     assert METHODS == ("deploy", "poll_status", "get_logs", "set_env")
 
     declared = {n for n in vars(Provider) if not n.startswith("_")}
@@ -372,7 +372,7 @@ def test_the_interface_has_exactly_the_four_methods_the_document_names():
 
 
 def test_nothing_implements_the_interface_yet():
-    """The Render implementation is 6.5 and 6.6, not this module."""
+    """The Render implementation is render.py, not this module."""
     source = Path(provider.__file__).read_text(encoding="utf-8").lower()
     for word in ("requests", "http", "render.com", "api_key", "urllib"):
         assert word not in source, word

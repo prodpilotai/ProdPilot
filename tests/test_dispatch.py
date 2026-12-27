@@ -1,4 +1,4 @@
-"""Fix dispatch tests for Phase 3 module 3.5.
+"""Fix dispatch tests for dispatch.py.
 
 Two things carry the module. Routing has to be right for all 50 rules, and the
 agent's own report has to be incapable of producing an outcome.
@@ -89,7 +89,7 @@ def watch(fixer: Fixer) -> list[FixType]:
 
 
 def test_every_rule_reaches_the_resolver_for_its_fix_type():
-    """The exit criterion, measured over the whole store rather than a sample."""
+    """Measured over the whole store rather than a sample."""
     fixer = Fixer(INSECURE, agent(), lambda rule_id: False)
     reached = watch(fixer)
 
@@ -238,7 +238,7 @@ def test_a_fixer_cannot_be_built_without_an_agent():
 
 
 def test_an_agent_claiming_success_does_not_resolve_when_the_rule_still_fails():
-    """The whole point of Section 5.3, stated as a test."""
+    """The whole point of the design, stated as a test."""
     fixer = Fixer(INSECURE, agent(applied=True), lambda rule_id: False)
 
     step = fixer.resolve(issue("SEC-002"), 1)
@@ -428,7 +428,9 @@ def test_a_fix_that_breaks_a_passing_rule_is_reverted_and_blocked(tmp_path: Path
     """The verifier says the rule passes, and the change is still refused."""
     root = hardened(tmp_path)
     before = (root / "src" / "server.js").read_bytes()
-    fixer = Fixer(root, breaking(root), lambda rule_id: True)
+    # Failing when the issue is picked up, passing once the change is made.
+    said = iter([False, True])
+    fixer = Fixer(root, breaking(root), lambda rule_id: next(said))
 
     step = fixer.resolve(issue("SEC-002"), 1)
 
@@ -469,3 +471,42 @@ def test_only_a_pass_that_turns_into_a_failure_is_a_regression():
 
     assert broken(before, after, "C") == ("A", "D")
     assert broken(before, after, "A") == ("D",), "the rule being fixed is not its own regression"
+
+
+def test_a_change_that_does_nothing_for_its_rule_does_not_stay(tmp_path: Path):
+    """An edit that leaves the file unparseable fails its rule, and used to stay."""
+    root = tmp_path / "project"
+    shutil.copytree(SAMPLES / "node_express_insecure", root)
+    issue = dispatch.failing(run(root), "SEC-002")
+    path = root / fix_path(issue)
+    before = path.read_bytes()
+
+    def agent(fix):
+        path.write_text("const = broken (", encoding="utf-8")
+        return Claim(fix.rule_id, True, "done")
+
+    step = Fixer(root, agent, lambda rule_id: False, guard=True).resolve(issue, 1)
+
+    assert step.outcome is not Outcome.RESOLVED
+    assert path.read_bytes() == before
+
+
+def fix_path(issue) -> str:
+    return issue.where[0].file
+
+
+def test_a_file_that_cannot_be_parsed_stops_the_rule_at_once_and_is_named(tmp_path: Path):
+    """The rule can never be confirmed, and three more attempts will not change it."""
+    root = tmp_path / "project"
+    shutil.copytree(SAMPLES / "node_express_insecure", root)
+    (root / "decorated.js").write_text("@observer\nclass A {}\n", encoding="utf-8")
+    from prodpilot.applying import applier
+    from prodpilot.verify import verifier
+    path = root / fix_path(dispatch.failing(run(root), "SEC-002"))
+    before = path.read_bytes()
+
+    result = Loop(Fixer(root, applier(root), verifier(root)).resolve).run(
+        [dispatch.failing(run(root), "SEC-002")])
+
+    assert result.review[0].attempts == 1 and "decorated.js cannot be parsed" in result.review[0].reason
+    assert path.read_bytes() == before

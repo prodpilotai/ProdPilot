@@ -1,6 +1,6 @@
-"""Full re-audit tests for Phase 4 module 4.1.
+"""Full re-audit tests for reaudit.py.
 
-The case that matters is the one module 3.6 flagged on the way out. The loop
+The case that matters is the one verify.py flagged on the way out. The loop
 spends its retry budget across the whole run and never revisits an issue it has
 retired, so a rule whose precondition is created later in the same run stays in
 the manual review record while the project itself has moved on. Only a full
@@ -26,15 +26,16 @@ from prodpilot.audit import Band, Report
 from prodpilot.blueprint import Priority
 from prodpilot.dispatch import Fixer
 from prodpilot.findings import Status
-from prodpilot.loop import Loop, Stop
+from prodpilot.loop import Loop, Outcome, Step, Stop
 from prodpilot.reaudit import Reaudit
 from prodpilot.rules import rules_for_stack
 from prodpilot.verify import verifier
 
 SAMPLES = Path(__file__).resolve().parent / "samples"
 
-# The two rules module 3.6 reported: retired to manual review while the files
-# they depend on did not exist, then satisfied by later rules in the same run.
+# Two rules the run gives up on although the project ends up passing them. Up to
+# 1.x this happened by itself, when a rule was tried before the one that creates
+# its file; the loop now orders those, so the fixture below makes it happen.
 LATE = ("SCR-001", "SEC-001")
 
 
@@ -50,7 +51,12 @@ def project(tmp_path: Path) -> Path:
 def looped(project: Path):
     """The seeded project after one real loop run, with the run itself."""
     fixer = Fixer(project, applier(project), verifier(project))
-    run = Loop(fixer.resolve).run(audit.run(project).issues)
+
+    def resolve(issue, attempt):
+        step = fixer.resolve(issue, attempt)
+        return Step(Outcome.UNRESOLVED, "given up on") if issue.rule_id in LATE else step
+
+    run = Loop(resolve).run(audit.run(project).issues)
     return project, run
 
 
@@ -64,7 +70,7 @@ def status_of(report: Report, rule_id: str) -> Status:
 
 
 def test_a_rule_retired_to_review_is_reported_passing_when_it_now_passes(looped):
-    """The observation module 3.6 closed on, proven end to end.
+    """The observation verify.py closed on, proven end to end.
 
     The loop's own record still says these two were never resolved, because
     that was true when the budget ran out. The project disagrees, and the
@@ -88,7 +94,7 @@ def test_the_loop_record_is_left_alone(looped):
     """The re-audit corrects the project's status, not the run's history.
 
     The review records stay as they were, because they are an accurate account
-    of what the loop did and Section 5.3 requires them to be kept.
+    of what the loop did and the design requires them to be kept.
     """
     project, run = looped
     before = [(r.rule_id, r.attempts, r.reason) for r in run.review]
@@ -183,7 +189,7 @@ def test_the_report_reflects_the_files_as_they_are_now(looped):
 
 
 # --------------------------------------------------------------------------
-# the shape module 4.2 will read
+# the shape gate.py will read
 # --------------------------------------------------------------------------
 
 
@@ -317,7 +323,7 @@ def test_a_run_that_resolved_nothing_is_still_re_audited(project: Path):
 
 
 def test_the_re_audit_carries_where_the_project_is(project: Path):
-    """Module 4.3 builds the project it gates, so it needs the place, not the name."""
+    """gate.py builds the project it gates, so it needs the place, not the name."""
     result = reaudit.after(project)
 
     assert result.root == str(project)

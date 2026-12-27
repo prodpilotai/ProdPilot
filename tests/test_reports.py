@@ -128,7 +128,7 @@ def test_a_planted_key_appears_in_no_byte_of_any_report(tmp_path: Path) -> None:
 
 def test_the_gate_decision_is_the_gates_own(built) -> None:
     ready = decide(build(SAMPLES / "node_express_gated"))
-    assert ready.ready is True and "operating point" in ready.reason
+    assert ready.ready is True and "the project builds" in ready.reason
     shut = decide(build(SAMPLES / "node_express_insecure"))
     assert shut.ready is False and "critical rule(s) still fail" in shut.reason
     unknown = decide(build(SAMPLES / "unrecognized_python_service"))

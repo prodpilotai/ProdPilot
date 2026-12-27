@@ -1,10 +1,10 @@
 """The whole chain on real samples, from the audit to the ninth ProdPush stage.
 
-Module 7.3's integration test. tests/pipeline.py runs the chain on one sample
-and records a trace; this runs it on a representative set, a clean project of
-each stack, two broken ones and one outside the supported stacks, and holds each
-trace to what must be true of any run, then to the outcome recorded for that
-sample in docs/pipeline.md.
+The full-chain run's integration test. tests/pipeline.py runs the chain on one
+sample and records a trace; this runs it on a representative set, a clean
+project of each stack, two broken ones and one outside the supported stacks, and
+holds each trace to what must be true of any run, then to the outcome recorded
+for that sample in docs/pipeline.md.
 
 Stage 3 builds real images, and the gate builds the project to ask the model, so
 this needs a Docker daemon and is skipped without one, as the stage's own tests

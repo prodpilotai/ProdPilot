@@ -1,13 +1,12 @@
 """Deploy monitoring, the sixth stage of ProdPush.
 
-Scope is Phase 6 module 6.6. Section 7 stage 6 states it: poll the Render API
-every 15 seconds, keep polling while the build is in progress, proceed when it
-is live, pull the build logs and classify when it has failed, and time out after
-10 minutes.
+Stage 6 of the deploy: poll the Render API every 15 seconds, keep polling while
+the build is in progress, proceed when it is live, pull the build logs and
+classify when it has failed, and time out after 10 minutes.
 
 This works against the provider interface rather than against Render. It takes
-anything with poll_status and get_logs, so the second provider module 6.9 asks
-about would need no change here.
+anything with poll_status and get_logs, so a second provider would need no
+change here.
 
 Why a timeout is not a failure
 -------------------------------
@@ -17,8 +16,8 @@ may yet succeed. Those call for different things from a developer, so they are
 different outcomes rather than one unhappy path, and a caller can tell them
 apart without reading a string.
 
-Why the classification is module 6.3's
----------------------------------------
+Why the classification is buildtest.py's
+----------------------------------------
 A build that fails on Render fails for the same reasons it fails on a laptop, so
 the taxonomy is the same taxonomy. classify is imported from buildtest rather
 than restated, which means the five categories, the wording both Docker builders
@@ -28,9 +27,9 @@ same reason it does there.
 
 Why the clock is injected
 --------------------------
-Fifteen seconds and ten minutes are what Section 7 specifies and what runs in
+Fifteen seconds and ten minutes are what the design specifies and what runs in
 production. A test that waited them out would take ten minutes to prove one
-branch, so the sleep and the clock are arguments, exactly as module 5.1 does for
+branch, so the sleep and the clock are arguments, exactly as dataset.py does for
 rate limit waiting.
 """
 
@@ -47,7 +46,7 @@ from prodpilot.provider import Status
 
 logger = logging.getLogger(__name__)
 
-# Section 7 stage 6, verbatim: every 15 seconds, give up after 10 minutes.
+# Stage 6 of the deploy: every 15 seconds, give up after 10 minutes.
 EVERY = 15.0
 LIMIT = 600.0
 
@@ -82,7 +81,7 @@ class Watch:
 
         A failure the taxonomy did not match, an error reaching the provider,
         and a timeout all need a person. Only a classified failure may go to
-        the loop, which is module 6.3's rule and Section 12's mitigation.
+        the loop, which is buildtest.py's rule and the design's mitigation.
         """
         if self.outcome is Outcome.FAILED:
             return self.fault is None
@@ -159,7 +158,7 @@ def watch(provider, deploy_id: str, every: float = EVERY, limit: float = LIMIT,
 
 
 def failure(provider, deploy_id: str) -> tuple[Fault | None, str]:
-    """Why a deploy failed, classified by module 6.3's taxonomy.
+    """Why a deploy failed, classified by buildtest.py's taxonomy.
 
     Logs that cannot be fetched leave the failure unclassified, which sends it
     to a person rather than inventing a category for it.

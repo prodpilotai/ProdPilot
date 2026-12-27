@@ -1,4 +1,4 @@
-"""An executor for the Section 5.2 first form contract.
+"""An executor for the first form of the fix contract.
 
 In production the IDE agent applies the change. Two things need the change made
 without an agent: the automated tests, which run the loop end to end, and the
@@ -41,12 +41,90 @@ from prodpilot.astchecks import declared_keys
 from prodpilot.dispatch import Claim, Fix, Form
 from prodpilot.templates import LINE, Action
 
+SPAN = re.compile(re.escape(LINE) + r"(\d+)(?:-(\d+))?$")
 APP = re.compile(r"\b(?:const|let|var)\s+(\w+)\s*=\s*express\s*\(\s*\)")
 ROUTE = re.compile(r"^\s*\w+\.(?:get|post|put|patch|delete|use|all)\s*\(")
 PATHED = re.compile(r"""^\s*\w+\.(?:get|post|put|patch|delete|head|options|all)\s*\(\s*["'`]/""")
 LISTEN = re.compile(r"^\s*(?:(?:const|let|var)\s+\w+\s*=\s*)?\w+\.listen\s*\(")
 CORS = re.compile(r"^\s*\w+\.use\s*\(.*\bcors\b")
 CMD = re.compile(r"^\s*(?:CMD|ENTRYPOINT)\b")
+
+
+def load(path: Path) -> tuple[str, str]:
+    """A file's text with plain line ends, and the line end it uses on disk."""
+    raw = path.read_bytes().decode("utf-8")
+    return raw.replace("\r\n", "\n"), "\r\n" if "\r\n" in raw else "\n"
+
+
+def store(path: Path, text: str, ending: str = "\n") -> None:
+    """Write text with the given line ends, whatever the platform's own are."""
+    path.write_bytes(text.replace("\n", ending).encode("utf-8"))
+
+
+def span(anchor: str) -> tuple[int, int] | None:
+    """The first and last line a line anchor names."""
+    hit = SPAN.match(anchor)
+    return (int(hit[1]), int(hit[2] or hit[1])) if hit else None
+
+
+def merge(text: str, anchor: str, content: str) -> str | None:
+    """Set the keys a package.json contract carries, replacing old values.
+
+    Inserting text would leave a key that is already there twice, and the second
+    one, the old one, is the one npm reads.
+    """
+    try:
+        data = json.loads(text)
+        new = json.loads("{" + content.strip().strip("{}").rstrip().rstrip(",") + "}"
+                         if anchor == "package:scripts" else "{" + content.strip().rstrip(",") + "}")
+    except ValueError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    if anchor == "package:scripts":
+        if not isinstance(data.get("scripts"), dict):
+            data["scripts"] = {}
+        put(data["scripts"], new)
+    else:
+        for key, value in new.items():
+            old = data.get(key)
+            data[key] = {**old, **value} if isinstance(old, dict) and isinstance(value, dict) else value
+    return dump(data, text)
+
+
+def put(block: dict, new: dict) -> None:
+    """Add keys to a block of package.json, in order where the block is in order.
+
+    npm keeps dependencies sorted, and some projects' lint step refuses a
+    manifest that is not.
+    """
+    sort = list(block) == sorted(block)
+    block.update(new)
+    if sort:
+        for key in sorted(block):
+            block[key] = block.pop(key)
+
+
+def dump(data: dict, like: str) -> str:
+    """JSON with the indent and the final line end the file had."""
+    pad = re.search(r"^([ \t]+)\S", like, re.M)
+    out = json.dumps(data, indent=pad[1] if pad else 2, ensure_ascii=False)
+    return out + ("\n" if like.endswith("\n") or not like else "")
+
+
+def with_imports(text: str, wanted: list[str]) -> str:
+    """Add each import the file does not have yet, beside the ones it has."""
+    lines = text.splitlines()
+    new = [x for x in wanted if x not in lines]
+    if not new:
+        return text
+    at = first(lines, re.compile(r"^import\b"))
+    if at is None:
+        at = 0
+        while at < len(lines) and re.match(r"#!|\s*[\"']use strict[\"'];?\s*$|\s*$", lines[at]):
+            at += 1
+    lines[at:at] = new
+    return "\n".join(lines) + "\n"
 
 
 def end_of(lines: list[str], start: int) -> int:
@@ -98,9 +176,6 @@ def present(text: str, content: str) -> bool:
 
 def insertion(lines: list[str], anchor: str) -> int | None:
     """The line index content goes in front of, or None when it cannot be found."""
-    if anchor == "package:root":
-        at = next((i for i, line in enumerate(lines) if line.strip().startswith("{")), None)
-        return None if at is None else at + 1
     if anchor == "docker:before-cmd":
         return first(lines, CMD)
     if anchor == "express:before-routes":
@@ -120,9 +195,18 @@ def insertion(lines: list[str], anchor: str) -> int | None:
 
 def place(text: str, anchor: str, content: str) -> str | None:
     """Insert content at a named anchor, or return None when it cannot be found."""
+    if anchor in ("package:root", "package:scripts"):
+        return merge(text, anchor, content)
     if present(text, content):
         return text
     body = content.rstrip("\n")
+    if span(anchor):
+        at = span(anchor)[1]
+        lines = text.splitlines()
+        if at > len(lines):
+            return None
+        lines.insert(at, body)
+        return "\n".join(lines) + "\n"
     if anchor == "file:end":
         return text.rstrip("\n") + "\n" + body + "\n"
     lines = text.splitlines()
@@ -135,18 +219,22 @@ def place(text: str, anchor: str, content: str) -> str | None:
 
 def replace(text: str, anchor: str, content: str) -> str | None:
     """Replace the block an anchor names with new content."""
+    if anchor in ("package:root", "package:scripts"):
+        return merge(text, anchor, content)
+    body = content.rstrip("\n")
+    if span(anchor):
+        a, b = span(anchor)
+        lines = text.splitlines()
+        if not 0 < a <= b <= len(lines):
+            return None
+        lines[a - 1:b] = [body]
+        return "\n".join(lines) + ("\n" if text.endswith("\n") else "")
     if present(text, content):
         return text
-    body = content.rstrip("\n")
     if anchor == "file:end":
         return text.rstrip("\n") + "\n" + body + "\n"
     lines = text.splitlines()
-    if anchor.startswith(LINE):
-        number = anchor[len(LINE):]
-        if not number.isdigit() or not 0 < int(number) <= len(lines):
-            return None
-        lines[int(number) - 1] = body
-    elif anchor in ("express:listen-call", "express:cors-call"):
+    if anchor in ("express:listen-call", "express:cors-call"):
         at = first(lines, LISTEN if anchor == "express:listen-call" else CORS)
         if at is None:
             if anchor == "express:cors-call":
@@ -163,13 +251,19 @@ def declare(root: Path, packages: dict[str, str]) -> list[str]:
     path = root / "package.json"
     if not packages or not path.is_file():
         return []
-    data = json.loads(path.read_text(encoding="utf-8"))
+    text, ending = load(path)
+    data = json.loads(text)
     deps = data.setdefault("dependencies", {})
+    # The source may already load a package that is only declared for development,
+    # which a production install leaves out. It moves, at the version it has.
+    dev = data.get("devDependencies") or {}
+    packages = {name: dev.get(name, spec) for name, spec in packages.items()}
     added = [name for name in packages if name not in deps]
+    put(deps, {name: packages[name] for name in added})
     for name in added:
-        deps[name] = packages[name]
+        dev.pop(name, None)
     if added:
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        store(path, dump(data, text), ending)
     return added
 
 
@@ -179,15 +273,17 @@ def declare_keys(root: Path, keys: list[str]) -> list[str]:
     A missing .env.example is left missing: creating it is ENV-001's own fix,
     which declares every key the code reads, these included.
     """
-    path = root / ".env.example"
-    if not keys or not path.is_file():
+    path = next((root / n for n in (".env.example", ".env.sample", ".env.template")
+                 if (root / n).is_file()), None)
+    if not keys or path is None:
         return []
-    text = path.read_text(encoding="utf-8")
-    added = [key for key in keys if key not in declared_keys(text)]
+    text, ending = load(path)
+    known = declared_keys(text)
+    added = [key for key in keys if key.split("=", 1)[0] not in known]
     if added:
         lead = "" if not text or text.endswith("\n") else "\n"
-        path.write_text(text + lead + "".join(f"{key}=\n" for key in added), encoding="utf-8")
-    return added
+        store(path, text + lead + "".join(f"{key if '=' in key else key + '='}\n" for key in added), ending)
+    return [key.split("=", 1)[0] for key in added]
 
 
 def write(root: Path, fix: Fix) -> str:
@@ -197,16 +293,16 @@ def write(root: Path, fix: Fix) -> str:
     action = body["action"]
 
     if action == Action.CREATE_FILE.value:
-        if target.is_file() and target.read_text(encoding="utf-8") == body["content"]:
+        if target.is_file() and load(target)[0] == body["content"]:
             done = f"{body['file_path']} already holds this content"
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(body["content"], encoding="utf-8")
+            store(target, body["content"])
             done = f"created {body['file_path']}"
     else:
         if not target.is_file():
             return f"no file at {body['file_path']}"
-        text = target.read_text(encoding="utf-8")
+        text, ending = load(target)
         if action == Action.INSERT_AFTER.value:
             updated = place(text, body["anchor"], body["content"])
         elif action == Action.REPLACE_BLOCK.value:
@@ -215,10 +311,11 @@ def write(root: Path, fix: Fix) -> str:
             return f"unknown action {action}"
         if updated is None:
             return f"could not locate the anchor {body['anchor']} in {body['file_path']}"
+        updated = with_imports(updated, list(body.get("imports") or []))
         if updated == text:
             done = f"the content is already in place in {body['file_path']}"
         else:
-            target.write_text(updated, encoding="utf-8")
+            store(target, updated, ending)
             done = f"{action} at {body['anchor']} in {body['file_path']}"
 
     added = declare(root, body.get("packages") or {})

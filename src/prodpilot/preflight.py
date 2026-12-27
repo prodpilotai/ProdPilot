@@ -1,20 +1,19 @@
 """Pre-flight checks, the first stage of ProdPush.
 
-Scope is Phase 6 module 6.1. Section 7 stage 1 states it in one line: verify a
-Git repository exists, that the remote origin is a GitHub URL, and that the
-Render API key and GitHub token are present, with missing items collected from
-the developer and stored in local, ignored config.
+Stage 1 of the deploy: verify a Git repository exists, that the remote origin
+is a GitHub URL, and that the Render API key and GitHub token are present, with
+missing items collected from the developer and stored in local, ignored config.
 
 This module verifies. It seals no environment, builds no image, and calls no
-deployment API. Those are 6.2, 6.3 and 6.5.
+deployment API. Those are later stages.
 
 Where the credentials come from
 -------------------------------
-Module 1.3's store, read through config.load_credentials, which is the only way
+config.py's store, read through config.load_credentials, which is the only way
 credentials are loaded anywhere in this package.
 
-Section 7 says missing items are collected from the developer, and 1.3 already
-built that: prodpilot setup prompts for both values, writes them to
+The design says missing items are collected from the developer, and config.py
+already built that: prodpilot setup prompts for both values, writes them to
 ~/.prodpilot/config.toml, restricts the file to the current user, and never
 echoes a secret back. So a failing credential check here names that command
 rather than prompting on its own. A second collection path would be a second
@@ -49,11 +48,12 @@ from prodpilot.config import ConfigError, load_credentials
 
 logger = logging.getLogger(__name__)
 
-# The command module 1.3 already provides for collecting what is missing.
+# The command config.py already provides for collecting what is missing.
 SETUP = "prodpilot setup"
 
-# Hosts that count as GitHub. Section 7 stage 4 pushes over token based HTTPS to
-# github.com, so an origin anywhere else is not something ProdPush can deploy.
+# Hosts that count as GitHub. Stage 4 of the deploy pushes over token based
+# HTTPS to github.com, so an origin anywhere else is not something ProdPush can
+# deploy.
 HOSTS = ("github.com", "www.github.com")
 
 REPO = "repo"
@@ -196,7 +196,7 @@ def host_of(remote: str) -> str | None:
 
 
 def check_keys() -> tuple[Check, Check]:
-    """Both credentials, read through module 1.3 and never printed.
+    """Both credentials, read through config.py and never printed.
 
     An unreadable store is reported as both being absent, because a store that
     cannot be parsed is not a store that holds a usable credential.

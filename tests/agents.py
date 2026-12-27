@@ -32,9 +32,7 @@ Commands, from the repository root:
     python tests/agents.py prep SAMPLE ARM RUN [--root DIR]
     python tests/agents.py mark WORKSPACE start|end
     python tests/agents.py score WORKSPACE
-    python tests/agents.py summary [--root DIR] [--out docs/revision]
-
-The protocol a person follows is in docs/revision/agent_protocol.md.
+    python tests/agents.py summary [--root DIR] [--out data/revision/results]
 """
 
 from __future__ import annotations
@@ -224,7 +222,7 @@ def score(work: Path) -> dict:
     return found
 
 
-def summary(root: Path = DEFAULT_ROOT, out: Path = ROOT / "docs" / "revision") -> dict:
+def summary(root: Path = DEFAULT_ROOT, out: Path = ROOT / "data" / "revision" / "results") -> dict:
     runs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(root.glob(f"*/*/run*/{SCORE}"))]
     arms = {}
     for arm in ARMS:
@@ -309,7 +307,7 @@ def main(argv: list[str]) -> None:
     elif argv[0] == "score":
         score(Path(argv[1]))
     elif argv[0] == "summary":
-        out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else ROOT / "docs" / "revision"
+        out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else ROOT / "data" / "revision" / "results"
         print(json.dumps(summary(root, out), indent=1))
     else:
         raise SystemExit(__doc__)

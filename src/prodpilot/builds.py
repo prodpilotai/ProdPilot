@@ -1,16 +1,16 @@
 """Whether a project builds, the way Render builds it.
 
-Scope is the one feature Phase 5 was missing. Module 5.3 labelled 684 projects
-by whether they deployed on Render and answered their health path, and module
-5.4 learned from the audit's rule counts which of them would. For React Vite it
-could not: projects that deployed and projects that did not looked the same to
-it once their failing rules were cleared, because what mostly decides whether a
-static site deploys is whether its build succeeds, and no audit rule measures
-that. This module measures it.
+This supplies the one feature the scoring model was missing. labels.py labelled
+684 projects by whether they deployed on Render and answered their health path,
+and training.py learned from the audit's rule counts which of them would. For
+React Vite it could not: projects that deployed and projects that did not
+looked the same to it once their failing rules were cleared, because what
+mostly decides whether a static site deploys is whether its build succeeds, and
+no audit rule measures that. This module measures it.
 
 What it runs
 ------------
-Render's own build command, exactly as module 5.3 gave it to Render through
+Render's own build command, exactly as labels.py gave it to Render through
 labels.serves: npm install and then npm run build for React Vite, npm install
 for Node Express. It runs in a Linux container, because Render builds on Linux,
 from a copy of the project made inside the container, so the project on disk is
@@ -31,16 +31,17 @@ What it will not call a failure
 Only the project's own build failing is a failure. A build that failed on what
 looks like the network is retried once, and a second such failure, like a build
 that runs past the time limit, is undetermined: it tells nothing about the
-project, so it is never recorded as a zero, the same rule module 5.3 applied to
+project, so it is never recorded as a zero, the same rule labels.py applied to
 deployments Render never ran. Docker itself refusing to start the container is
 not a result at all and raises, because it is a fault here, not in the project.
 
-Why it is not module 6.3
-------------------------
-Module 6.3 builds a project's Dockerfile. Render deployed every labelled project
-natively rather than from a Dockerfile, and 588 of the 684 had no Dockerfile at
-all, so a Dockerfile build measures something Render never did. Of the 96 that
-had one, 14 Express projects failed the Docker build and still deployed.
+Why it is not buildtest.py
+--------------------------
+buildtest.py builds a project's Dockerfile. Render deployed every labelled
+project natively rather than from a Dockerfile, and 588 of the 684 had no
+Dockerfile at all, so a Dockerfile build measures something Render never did. Of
+the 96 that had one, 14 Express projects failed the Docker build and still
+deployed.
 
 When it runs
 ------------
@@ -69,7 +70,11 @@ DATA = Path("data")
 BUILDS = DATA / "builds.jsonl"
 
 # Local images, newest first within each major, so each major resolves to one.
-IMAGES = ("node:lts", "node:latest", "node:22-slim", "node:20", "node:16", "node:12", "node:10")
+# The default major is named outright. node:lts carried it until Node 26 became
+# LTS in October 2026, after which no image here had Node 24 and every project
+# that declared no version was refused. Only node:latest may move, because an
+# unbounded range is meant to follow it.
+IMAGES = ("node:24", "node:latest", "node:22-slim", "node:20", "node:16", "node:12", "node:10")
 
 # Render's default for services created from 2026-04-21, which every labelling
 # service was.
@@ -154,7 +159,7 @@ def docker(args: list[str], limit: float) -> tuple[int | None, str]:
 
 
 def command(stack: str) -> str:
-    """Render's build command for a stack, from module 5.3's own mapping."""
+    """Render's build command for a stack, from labels.py's own mapping."""
     build, _, _, _ = labels.serves(stack)
     return build
 
@@ -299,7 +304,7 @@ _seen: dict[tuple[str, str], tuple[tuple, Build]] = {}
 def cached(root: str | Path, stack: str, run: Run = docker) -> Build:
     """check, run again only when the project's files have changed.
 
-    The fingerprint is module 3.5's own, the size and modification time of
+    The fingerprint is dispatch.py's own, the size and modification time of
     every project file outside dependency and build output directories, so a
     fix that touches any file makes the next question build again.
     """
@@ -324,7 +329,7 @@ def forget() -> None:
 def read(path: str | Path = BUILDS) -> dict[tuple[str, str, str], dict]:
     """Recorded results by row identity, keeping only real ones.
 
-    A row identity is module 5.3's own join key: name, kind and rule_id. A record
+    A row identity is labels.py's own join key: name, kind and rule_id. A record
     that is not a real build or failure is left out, so it can never become a
     feature value.
 

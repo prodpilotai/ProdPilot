@@ -1,10 +1,10 @@
 """The Render implementation of the provider interface.
 
-Scope is Phase 6 modules 6.5 and 6.6. Section 7 stage 5 creates the web service
-and stage 6 polls it, and Section 7.2 says ProdPush is built against a small
-provider interface rather than against Render directly. This is the first real
-implementation of that interface, and module 6.1 defined its four methods
-before any of this existed so none of it is a retrofit.
+Stage 5 of the deploy creates the web service and stage 6 polls it, and the
+design says ProdPush is built against a small provider interface rather than
+against Render directly. This is the first real implementation of that
+interface, and preflight.py defined its four methods before any of this existed
+so none of it is a retrofit.
 
 Nothing here decides when to stop polling. That is the monitor, which works
 against the interface rather than against this class, so a second provider
@@ -23,23 +23,23 @@ and returns entries carrying a message.
 
 Eleven states, not three
 -------------------------
-Section 7 names build_in_progress, live and failed. Render actually reports
+The design names build_in_progress, live and failed. Render actually reports
 created, queued, build_in_progress, update_in_progress, live, deactivated,
 build_failed, update_failed, canceled, pre_deploy_in_progress and
 pre_deploy_failed. STATES maps all eleven onto the three the provider interface
 already had, so the extra eight are handled rather than falling through as
-unknown, and a caller still sees the three states Section 7 describes.
+unknown, and a caller still sees the three states the design describes.
 
 Why the environment never travels any other way
 ------------------------------------------------
 Stage 5 says the sealed values are injected through the API only and never
-committed. They go in the create request as envVars and nowhere else. Module 6.4
+committed. They go in the create request as envVars and nowhere else. push.py
 has already pushed, and the sealed file was never staged, so by the time this
 runs the values exist only on this machine and in the request body.
 
 Testing without touching Render
 --------------------------------
-The transport is injected, the same way module 5.1 injects one for GitHub. A
+The transport is injected, the same way dataset.py injects one for GitHub. A
 test supplies a callable that returns a Reply, so every path here runs without
 the network and without an API key.
 """
@@ -83,13 +83,14 @@ STATES: dict[str, Status] = {
     "deactivated": Status.FAILED,
 }
 
-# Which runtime to ask for. Section 1 supports two stacks and both run on Node.
+# Which runtime to ask for. The design supports two stacks and both run on
+# Node.
 RUNTIME = "node"
 
 # Which compute plan to ask for. Render's reference says a create call with no
 # plan defaults to 0.5c-512mb, which is a paid tier, so leaving this out puts
 # every project ProdPilot deploys on a billable instance without anyone asking
-# for one. Module 6.7 already assumes the opposite: its ninety second probe
+# for one. smoke.py already assumes the opposite: its ninety second probe
 # window exists to absorb free tier cold starts. Sending it explicitly is what
 # makes the two agree.
 PLAN = "free"
@@ -110,7 +111,7 @@ class Reply:
         # An empty body is a real answer, not a broken one. Deleting a service
         # answers 204 with nothing in it, which is the documented shape, so
         # treating that as invalid JSON would make teardown fail on success.
-        # This is the same rule module 6.8's Reply already follows.
+        # This is the same rule cicd.py's Reply already follows.
         if not self.body:
             return None
         try:
@@ -138,7 +139,7 @@ def send(url: str, method: str, headers: dict[str, str],
 
 
 def key() -> str | None:
-    """The stored Render API key, read through module 1.3."""
+    """The stored Render API key, read through config.py."""
     try:
         return load_credentials().render_api_key
     except ConfigError as exc:
@@ -207,7 +208,7 @@ class Render:
 
         A project with a publish path is created as a static site rather than a
         web service. A built front end has no process to start, so asking
-        Render to run one fails every time, and Section 1's two stacks are
+        Render to run one fails every time, and the design's two stacks are
         exactly this split: Node Express runs, React Vite builds and is served.
         Sending both as web services made every React project fail for a reason
         that had nothing to do with the project.
@@ -265,7 +266,7 @@ class Render:
     def deploy_at(self, service: Service, commit: str) -> Deployment:
         """Create the service and deploy one exact commit rather than the head.
 
-        Module 5.3 needs this. Its features were extracted from a pinned commit,
+        labels.py needs this. Its features were extracted from a pinned commit,
         so a label taken from whatever the branch points at today would describe
         different code and the join between the two would be wrong.
 
@@ -290,14 +291,14 @@ class Render:
     def remove(self, service_id: str) -> None:
         """Delete a service permanently.
 
-        Module 5.3 creates a service per labelled repository and has to leave
+        labels.py creates a service per labelled repository and has to leave
         none of them running, so teardown is part of the provider rather than
         something a caller improvises. Render answers 204 with no body.
         """
         self.call(f"/services/{service_id}", method="DELETE")
         logger.info("deleted Render service %s", service_id)
 
-    # -------------------------------------------- 1.1: redeploy and rollback
+    # -------------------------------------------- redeploy and rollback
 
     def find(self, service_id: str) -> str | None:
         """The service's address, or None when Render no longer has it."""
@@ -457,9 +458,9 @@ def live_url(created: Mapping) -> str:
 
     Render puts this on serviceDetails, not on the service object. Reading
     service.url returns nothing, which left stage 5 handing an empty URL to
-    every later stage: nothing for module 6.7 to smoke test and an empty
-    APP_URL for module 6.8 to seal. The service level key is still tried
-    second, so a shape Render adds later is not missed.
+    every later stage: nothing for smoke.py to smoke test and an empty APP_URL
+    for cicd.py to seal. The service level key is still tried second, so a
+    shape Render adds later is not missed.
     """
     details = created.get("serviceDetails")
     if isinstance(details, Mapping) and details.get("url"):
@@ -481,11 +482,11 @@ def said(reply: Reply) -> str:
 
 
 def store(project: str | Path, made: Deployment) -> Path:
-    """Record the three identifiers where module 1.3 already reserves them.
+    """Record the three identifiers where config.py already reserves them.
 
-    Section 7 stage 5 says the returned ids are stored locally, and module 1.3
-    fixed the keys and the file before anything wrote to them, so nothing new is
-    invented here.
+    Stage 5 of the deploy says the returned ids are stored locally, and
+    config.py fixed the keys and the file before anything wrote to them, so
+    nothing new is invented here.
     """
     return projectstate.write_project_state(project, {
         projectstate.SERVICE_ID_KEY: made.service_id,

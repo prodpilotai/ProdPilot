@@ -1,16 +1,16 @@
 """The post-deploy smoke test, the seventh stage of ProdPush.
 
-Scope is Phase 6 module 6.7. Section 7 stage 7 states it: an adaptive health
-probe retrying GET /health with backoff for up to 90 seconds to absorb free tier
-cold starts, then GET /api expecting neither 404 nor 500, security headers
-present, CORS headers present, and no stack traces in any response body.
+Stage 7 of the deploy: an adaptive health probe retrying GET /health with
+backoff for up to 90 seconds to absorb free tier cold starts, then GET /api
+expecting neither 404 nor 500, security headers present, CORS headers present,
+and no stack traces in any response body.
 
 This reads a live service. It changes nothing, deploys nothing, and wires
 nothing. Stage 8 is the pipeline.
 
 Five checks, not four
 ---------------------
-Section 7 names five things: the health probe, the api response, security
+The design names five things: the health probe, the api response, security
 headers, CORS headers, and stack traces. All five are here. CORS is easy to
 overlook because it reads as part of the header sentence, but it is a separate
 condition with a separate rule behind it in the audit engine, so it gets its own
@@ -18,7 +18,7 @@ check and its own reason.
 
 Why this is the live proof of what the audit already checked
 -------------------------------------------------------------
-Module 2.2's SEC-002 proves helmet is registered before the first route, and
+astchecks.py's SEC-002 proves helmet is registered before the first route, and
 SEC-006 proves the serving layer sets a Content Security Policy. Both read
 source. This stage asks the deployed service the same question over real
 traffic, which is the only place the answer can be wrong despite the source
@@ -37,7 +37,7 @@ a real gap, and accepting one response as proof would hide it.
 
 Why any single failure means unverified
 ----------------------------------------
-Section 7 says any fail produces a detailed failure report. A deployment that
+The design says any fail produces a detailed failure report. A deployment that
 answers /health but leaks a stack trace is not partly deployed, it is a
 deployment that should not be trusted, so confirmed is all five and nothing
 less. The report names which of the five failed and why, so a developer does not
@@ -45,9 +45,9 @@ have to re-run anything to find out.
 
 Why the clock is injected
 --------------------------
-Ninety seconds is what Section 7 specifies and what runs in production. A test
+Ninety seconds is what the design specifies and what runs in production. A test
 that waited it out would take ninety seconds to prove one branch, so the sleep
-and the clock are arguments, exactly as module 6.6 does.
+and the clock are arguments, exactly as monitor.py does.
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ logger = logging.getLogger(__name__)
 HEALTH = "/health"
 API = "/api"
 
-# Section 7 stage 7, verbatim: up to 90 seconds of retrying.
+# Stage 7 of the deploy: up to 90 seconds of retrying.
 WINDOW = 90.0
 
 # Growing waits between attempts, capped so a cold start is absorbed without
@@ -76,7 +76,7 @@ WINDOW = 90.0
 BACKOFF = (1.0, 2.0, 4.0, 8.0, 15.0)
 
 # The header that says a browser may call this service from another origin.
-# Module 2.2's SEC-003 checks the source sets it, this checks it survived.
+# astchecks.py's SEC-003 checks the source sets it, this checks it survived.
 CORS = "access-control-allow-origin"
 
 # What a leaked stack trace looks like on the runtimes this project supports.
@@ -91,7 +91,7 @@ TRACES = re.compile(
 
 
 class Check(str, Enum):
-    """The five things Section 7 stage 7 asks about."""
+    """The five things stage 7 of the deploy asks about."""
 
     HEALTH = "health probe"
     API = "api response"
@@ -166,7 +166,7 @@ class Smoke:
         }
 
     def report(self) -> str:
-        """The detailed failure report Section 7 asks for."""
+        """The detailed failure report the design asks for."""
         if self.confirmed:
             return f"{self.url}: deployment verified, all {len(self.checks)} checks passed"
         lines = [f"{self.url}: deployment not verified, "
@@ -214,10 +214,10 @@ def probe(fetch: Fetch, base: str, window: float = WINDOW,
     A cold free tier service can take most of a minute to wake, so a single
     request would fail a deployment that is merely asleep.
 
-    path is /health for a service that runs, which is what Section 7 specifies
-    and what module 2.2's OBS-001 requires of an Express project. A built front
-    end has no such route and serves its application at the root instead, so a
-    caller deploying one passes that root. The default is unchanged.
+    path is /health for a service that runs, which is what the design specifies
+    and what astchecks.py's OBS-001 requires of an Express project. A built
+    front end has no such route and serves its application at the root instead,
+    so a caller deploying one passes that root. The default is unchanged.
     """
     url = base.rstrip("/") + path
     started = clock()
@@ -248,7 +248,7 @@ def probe(fetch: Fetch, base: str, window: float = WINDOW,
 def api(fetch: Fetch, base: str, path: str = API) -> tuple[Probe, Answer | None]:
     """GET the API route, which must answer with neither 404 nor 500.
 
-    path is /api, as Section 7 names it, unless the caller knows the project
+    path is /api, as the design names it, unless the caller knows the project
     serves its API elsewhere, for example under a versioned prefix.
     """
     url = base.rstrip("/") + path
@@ -266,7 +266,7 @@ def api(fetch: Fetch, base: str, path: str = API) -> tuple[Probe, Answer | None]
 
 
 def headers(answers: list[Answer]) -> Probe:
-    """The security headers module 2.2 proves the source sets.
+    """The security headers astchecks.py proves the source sets.
 
     Checked on live traffic because a proxy can strip what an application sets,
     which source analysis cannot see.
@@ -290,7 +290,7 @@ def headers(answers: list[Answer]) -> Probe:
 
 
 def cors(answers: list[Answer]) -> Probe:
-    """The CORS header Section 7 names alongside the security headers."""
+    """The CORS header the design names alongside the security headers."""
     if not answers:
         return Probe(Check.CORS, False, "no response was available to inspect")
     for answer in answers:

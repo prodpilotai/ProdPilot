@@ -1,10 +1,10 @@
-"""Rule schema and rule store tests for Phase 2 module 2.1.
+"""Rule schema and rule store tests for rules.py.
 
-Same approach as the module 1.2 tests: structural guards that fail loudly if a
-domain, a priority tier or a required field is dropped, plus checks that the
+Same approach as the blueprint.py tests: structural guards that fail loudly if
+a domain, a priority tier or a required field is dropped, plus checks that the
 rule store and the blueprints cannot drift apart.
 
-Nothing here runs a check. Check execution is modules 2.2 and 2.3.
+Nothing here runs a check. The checks run in astchecks.py and filechecks.py.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def test_domain_and_priority_come_from_the_blueprint_module():
 
 
 def test_every_section_four_field_is_present_on_a_rule():
-    """Section 4 lists the fields a rule carries. None may be missing."""
+    """The design lists the fields a rule carries. None may be missing."""
     required = {
         "rule_id",
         "domain",
@@ -114,7 +114,7 @@ def test_rule_id_prefix_matches_its_domain():
 
 
 def test_ruleset_meets_the_declared_v1_size():
-    """Section 4 freezes v1 at 40 or more rules across the two stacks."""
+    """The design freezes v1 at 40 or more rules across the two stacks."""
     assert len(ALL_RULES) >= 40
 
 
@@ -197,7 +197,7 @@ def test_reference_identifiers_are_prefixed_by_fix_type():
 
 
 def test_reference_identifiers_are_unique():
-    """Phase 3 resolves these, so two rules must not claim the same one."""
+    """The fix loop resolves these, so two rules must not claim the same one."""
     refs = [rule.reference_value for rule in ALL_RULES]
     assert len(refs) == len(set(refs))
 
@@ -265,12 +265,12 @@ def test_both_scopes_are_used():
 
 
 # --------------------------------------------------------------------------
-# Section 4.1 proportions
+# the design proportions
 # --------------------------------------------------------------------------
 
 
 def test_delegated_fixes_are_a_small_minority():
-    """Section 4.1 states most rules are STATIC or DYNAMIC-PARAMETRIC."""
+    """The design states most rules are STATIC or DYNAMIC-PARAMETRIC."""
     counts = Counter(rule.fix_type for rule in ALL_RULES)
     delegated = counts[FixType.DYNAMIC_DELEGATED]
     deterministic = counts[FixType.STATIC] + counts[FixType.DYNAMIC_PARAMETRIC]
@@ -290,7 +290,7 @@ def test_determinism_ratio_is_measured_not_asserted():
 
 
 def test_structural_rules_are_delegated():
-    """Section 4.1 names the structure domain as the delegated case."""
+    """The design names the structure domain as the delegated case."""
     for rule in ALL_RULES:
         if rule.domain is Domain.STRUCTURE:
             assert rule.fix_type is FixType.DYNAMIC_DELEGATED, rule.rule_id

@@ -1,7 +1,6 @@
 """Independent re-verification of one rule after a fix.
 
-Scope is Phase 3 module 3.6. Section 5.3 of the Complete Solution Document
-states it in one line: ProdPilot re-runs the specific rule checker
+The design states it in one line: ProdPilot re-runs the specific rule checker
 independently, and agent self-report is never trusted. This module is that
 re-run, and it is the single mechanism the rest of the system depends on for
 correctness.
@@ -16,8 +15,8 @@ than by actually changing the project.
 
 Which checker runs
 ------------------
-The one the rule already belongs to. Phase 2 built three tables and they are the
-mapping, so nothing is duplicated here:
+The one the rule already belongs to. The audit built three tables and they are
+the mapping, so nothing is duplicated here:
 
     astchecks.CHECKS          15 file scoped AST rules
     astchecks.PROJECT_CHECKS   6 cross file AST rules
@@ -29,7 +28,7 @@ rather than a pass.
 
 Why the whole audit is not re-run
 ---------------------------------
-Section 5.3 asks for the specific rule checker, and the loop calls this once per
+The design asks for the specific rule checker, and the loop calls this once per
 attempt. Re-running all 50 rules to answer about one would be slower by a large
 factor and would let an unrelated rule's failure confuse the answer. Only the
 one rule's function runs.
@@ -39,7 +38,7 @@ Why a verdict is collapsed the same way the audit collapses one
 A file scoped rule produces one finding per file, and the audit's reading is
 that a rule fails if any file fails it. Verification has to agree with the audit
 exactly, or the loop could resolve an issue the next audit raises again. So the
-same collapse function from module 2.4 is used rather than a second opinion.
+same collapse function from audit.py is used rather than a second opinion.
 
 What counts as passing
 ----------------------
@@ -70,7 +69,7 @@ class VerifyError(Exception):
 
 
 class Kind(str, Enum):
-    """Which of Phase 2's three check tables owns a rule."""
+    """Which of the three check tables owns a rule."""
 
     AST_FILE = "ast_file"
     AST_PROJECT = "ast_project"
@@ -102,7 +101,7 @@ class Verdict:
 
 
 def checker(rule_id: str) -> tuple[Kind, object]:
-    """The Phase 2 function that decides one rule, and which table it came from.
+    """The function that decides one rule, and which table it came from.
 
     Raises rather than returning None. A rule the audit can raise but nothing
     can re-check would be an issue the loop could never close, and silence
@@ -167,7 +166,7 @@ def check(root: str | Path, rule_id: str) -> Verdict:
 
 
 def run_check(kind: Kind, fn, root: Path, rule_id: str) -> list[Finding]:
-    """Call one Phase 2 checker with the inputs its table's signature expects."""
+    """Call one checker with the inputs its table's signature expects."""
     if kind is Kind.AST_FILE:
         src = astchecks.load_sources(root)
         return [fn(tree, name) for name, tree in src.trees]

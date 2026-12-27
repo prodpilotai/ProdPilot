@@ -9,8 +9,8 @@ absolute path, in the place that client documents:
 - VS Code: the user profile, through VS Code's own `code --add-mcp`.
 - Cursor: the global ~/.cursor/mcp.json.
 - Devin, formerly Windsurf: the project's .devin/mcp_config.local.json. Devin
-  blanks the ${workspaceFolder} other configurations use (docs/compatibility.md,
-  module 7.2), and that file holds a path valid on one machine only, so whether
+  blanks the ${workspaceFolder} other configurations use (docs/compatibility.md),
+  and that file holds a path valid on one machine only, so whether
   Git ignores it is reported, decided by git check-ignore as the sealing stage
   decides the same question.
 

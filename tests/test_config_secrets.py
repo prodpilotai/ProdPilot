@@ -1,8 +1,8 @@
-"""Config and secrets tests for Phase 1 module 1.3.
+"""Config and secrets tests for config.py.
 
 The CLI commands are exercised by spawning the real command as a subprocess,
 which is the command line equivalent of the real client over stdio approach the
-1.1 and 1.2 tests use. Nothing here imports a command function and calls it
+other tests use. Nothing here imports a command function and calls it
 directly, because that would not prove the installed entry point works.
 
 Every test points PRODPILOT_CONFIG_HOME at a scratch directory so no test can
@@ -215,7 +215,7 @@ def test_missing_state_file_reads_as_empty(tmp_path: Path):
     ],
 )
 def test_credential_keys_are_refused_in_a_project_directory(tmp_path: Path, key: str):
-    """Section 2.1 forbids writing a secret into a repository. Fail closed."""
+    """The design forbids writing a secret into a repository. Fail closed."""
     with pytest.raises(projectstate.CredentialInProjectError):
         projectstate.write_project_state(tmp_path, {key: "value"})
 

@@ -1,13 +1,13 @@
 """User level configuration and credential storage for ProdPilot.
 
-Scope is Phase 1 module 1.3. Credentials live in ~/.prodpilot/config.toml,
-outside every project directory, because a GitHub token and a Render API key
-belong to the developer rather than to any one repository.
+Credentials live in ~/.prodpilot/config.toml, outside every project directory,
+because a GitHub token and a Render API key belong to the developer rather than
+to any one repository.
 
-Design principle 5 in Section 2.1 of the Complete Solution Document states that
-secrets are never written to any committed file. This module is the mechanism
-that upholds it: nothing here ever writes a credential inside a project tree,
-and the store it does write is restricted to the current user.
+A design rule states that secrets are never written to any committed file. This
+module is the mechanism that upholds it: nothing here ever writes a credential
+inside a project tree, and the store it does write is restricted to the current
+user.
 
 Reading uses tomllib from the standard library. Writing uses tomli_w, since
 tomllib is read only and hand rolled TOML escaping is a correctness risk.

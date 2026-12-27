@@ -1,15 +1,13 @@
 """Stack detection for Layer 0.
 
-Scope is Phase 1 module 1.2. Reads the file structure and package.json of a
-target project and classifies it as one of the two stacks ProdPilot supports in
-v1, or as unrecognized.
+Reads the file structure and package.json of a target project and classifies it
+as one of the two stacks ProdPilot supports in v1, or as unrecognized.
 
 Detection is deterministic. It reads declared dependencies and looks for
 framework config files. It runs no model and makes no network call.
 
-Section 9 of the Complete Solution Document limits v1 to Node.js 20 LTS with
-Express and React 18 with Vite 5. Anything else is unrecognized by design, not
-by omission.
+The design limits v1 to Node.js 20 LTS with Express and React 18 with Vite 5.
+Anything else is unrecognized by design, not by omission.
 """
 
 from __future__ import annotations
