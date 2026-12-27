@@ -467,6 +467,10 @@ def shippable(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
     monkeypatch.setenv(config.CONFIG_HOME_ENV_VAR, str(tmp_path / "home"))
     config.save_credentials(config.Credentials(github_token=TOKEN, render_api_key=KEY))
     monkeypatch.setattr(gate, "estimate", lambda result: (0.9, 0.3))
+    # The gate's own build has its tests in test_builds.py and needs a Docker
+    # daemon, which not every machine that runs these tests has.
+    monkeypatch.setattr(gate.builds, "cached", lambda root, stack, run=None:
+                        gate.builds.Build(gate.builds.BUILT))
 
     root = tmp_path / "demo-api"
     shutil.copytree(GATED, root)

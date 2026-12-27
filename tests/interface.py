@@ -57,6 +57,17 @@ def _plain(value):
     return repr(value)
 
 
+def _type(param) -> str:
+    """The parameter's type by the name Click gives it.
+
+    Typer 0.30 dropped Click's type objects and keeps the Python type instead.
+    """
+    if hasattr(param, "type"):
+        return param.type.name
+    named = {str: "text", int: "integer", bool: "boolean", float: "float"}
+    return named.get(param.bare_type, getattr(param.bare_type, "__name__", "text"))
+
+
 def commands() -> dict[str, dict]:
     """Every CLI command with its parameters and rendered help."""
     # Read by attribute rather than by class: Typer 0.21 and later ship their
@@ -79,7 +90,7 @@ def commands() -> dict[str, dict]:
                 "required": bool(p.required),
                 "default": _plain(p.default),
                 "flag": bool(getattr(p, "is_flag", False)),
-                "type": p.type.name,
+                "type": _type(p),
             })
         out[name] = {"params": params,
                      "help": runner.invoke(app, [name, "--help"], env=HELP_ENV).output}
