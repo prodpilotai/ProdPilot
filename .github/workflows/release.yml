@@ -1,7 +1,7 @@
 name: Release
 
-# Publishes to PyPI when a version tag such as v1.1.0 is pushed. The floating
-# major tag v1, which users of the GitHub Action pin to, does not match and
+# Publishes to PyPI when a version tag such as v2.0.0 is pushed. The floating
+# major tag v2, which users of the GitHub Action pin to, does not match and
 # starts nothing. It uses PyPI's trusted publishing, so no PyPI token is stored
 # anywhere: the project must first be registered on PyPI with this repository
 # and this workflow as its trusted publisher, and the pypi environment created
@@ -82,7 +82,7 @@ jobs:
           version = os.environ["GITHUB_REF_NAME"].lstrip("v")
           text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
           # A release candidate takes its notes from the section of the release
-          # it leads to, so 1.1.0rc1 uses the 1.1.0 section.
+          # it leads to, so 2.1.0rc1 uses the 2.1.0 section.
           found = None
           for name in (version, re.sub(r"(rc|a|b)\d+$", "", version)):
               found = found or re.search(

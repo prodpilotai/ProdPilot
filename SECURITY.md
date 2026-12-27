@@ -14,9 +14,8 @@ vulnerability. Include what you did, what happened, and the version that
 
 | Version | Supported |
 | --- | --- |
-| 1.1.0 and later 1.1 releases | Yes |
-| 1.0 releases | No: upgrade to 1.1, which changes no rule, score or gate decision |
-| Anything earlier | No |
+| 2.0.0 and later 2.x releases | Yes |
+| 1.x releases | No: upgrade to 2.0, which repairs projects more safely |
 
 ## How ProdPilot handles your credentials
 

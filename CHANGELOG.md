@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0, not released yet
+## 2.0.0, 27 December 2026
 
 Tested on 500 real projects, 1.1.0 satisfied its own checkers and still broke
 about one project in ten. This release fixes the causes, and it changes how a

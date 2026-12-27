@@ -1,6 +1,6 @@
 name: Release verification
 
-# What a user gets, checked before and after a release. On every push to main it
+# What a user gets, checked before and after a release. On every push to main or a release branch it
 # builds the package and checks it, installs the built wheel in a fresh virtual
 # environment on each system and runs the clean-install checks, and upgrades a
 # 1.0.0 install to the wheel. Run by hand with a version, it installs that
@@ -8,7 +8,7 @@ name: Release verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   workflow_dispatch:
     inputs:
       version:
@@ -158,7 +158,7 @@ jobs:
 
       - name: The ready sample passes with the published action
         id: ready
-        uses: prodpilotai/ProdPilot@v1.1.0
+        uses: prodpilotai/ProdPilot@v2.0.0
         with:
           version: ${{ inputs.version }}
           path: tests/samples/node_express_gated
@@ -168,7 +168,7 @@ jobs:
       - name: The broken sample fails with the published action
         id: broken
         continue-on-error: true
-        uses: prodpilotai/ProdPilot@v1.1.0
+        uses: prodpilotai/ProdPilot@v2.0.0
         with:
           version: ${{ inputs.version }}
           path: tests/samples/node_express_insecure
