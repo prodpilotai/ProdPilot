@@ -26,8 +26,8 @@ ProdPilot checks every fix the agent makes against the rule's own checker.
 pipx install prodpilot        # or: uv tool install prodpilot, or: pip install prodpilot
 ```
 
-Pin the version with `prodpilot==1.1.0` if you want to.
-What 1.x keeps stable is written down in [stability.md](stability.md).
+Pin the version with `prodpilot==2.0.0` if you want to.
+What 2.x keeps stable is written down in [stability.md](stability.md).
 
 ## Set up
 
@@ -101,8 +101,7 @@ calls no AI service.
 - Supported stacks: Node.js with Express, and React with Vite.
 - Deployment target: Render only.
 - Some fixes are written by your agent within a boundary ProdPilot sets.
-  ProdPilot verifies each one, but how often a live agent's change passes on
-  the first try has not been measured yet.
+  ProdPilot verifies each one and reports an edit outside that boundary.
 - A project whose code requires a file it does not contain can pass the audit;
   the Docker build in stage 4 of the deploy catches it and names the missing
   module.
@@ -115,9 +114,9 @@ calls no AI service.
   `prodpilot` from **MCP: List Servers**.
 - Devin cannot start ProdPilot from VS Code or Cursor configuration files; use
   `prodpilot connect devin --project PATH`.
-- The gate refuses a project: the reason says which condition failed. A React
-  project that cannot build, for example one without an `index.html`, gets a
-  very low estimate from the model.
+- The gate refuses a project: the reason says which condition failed. A
+  project that cannot build, for example a React one without an `index.html`, is
+  refused whatever its score.
 - The Docker build fails: the stage names the first line of the build output
   that explains why, such as `npm ci` refusing to run without a
   `package-lock.json`.

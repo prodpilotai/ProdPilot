@@ -28,7 +28,7 @@ jobs:
           # comparison, so fetch the full history.
           fetch-depth: 0
 
-      - uses: prodpilotai/ProdPilot@v1
+      - uses: prodpilotai/ProdPilot@v2
         with:
           path: .
           fail-on: p0

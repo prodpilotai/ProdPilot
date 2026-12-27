@@ -4,27 +4,22 @@ How ProdPilot works inside, for contributors and for anyone who wants the
 detail behind the [README](../README.md). The user guide is
 [quickstart.md](quickstart.md).
 
-## How it was built
+## The parts
 
-ProdPilot was built in phases, each with its own record in `docs/`.
+| Part | What it does | Code |
+| --- | --- | --- |
+| Detection | Recognises the stack and loads its production blueprint | `detection.py`, `blueprint.py` |
+| Audit | Checks 50 rules, 28 for Express and 22 for React with Vite, and scores the project 0 to 100 | `rules.py`, `astchecks.py`, `filechecks.py`, `entropy.py`, `audit.py` |
+| Fix loop | Builds a contract for each failing rule, sends it to the agent, verifies the result and undoes a fix that breaks something | `templates.py`, `extraction.py`, `constraints.py`, `dispatch.py`, `verify.py`, `loop.py` |
+| Gate | Decides whether the project may deploy | `reaudit.py`, `gate.py`, `builds.py`, `scoring.py` |
+| ProdPush | Takes the project from the gate to a live, smoke tested service in nine stages | `prodpush.py` and one module per stage |
+| Interfaces | The five MCP tools, the commands, the reports and the GitHub Action | `server.py`, `cli.py`, `reporting.py`, `action.yml` |
 
-| Phase | What it built |
-| --- | --- |
-| 1 | The MCP server, Layer 0 stack detection and production blueprints, local config and secrets |
-| 2 | The audit engine: 50 rules, 28 for Node Express and 22 for React Vite, across nine domains, scored 0 to 100 |
-| 3 | The bounded fix loop: fix contracts for every rule, an independent verifier, and a guard against one fix breaking another |
-| 4 | The scoring gate, looping the fix cycle until the project is ready or the ceiling is reached |
-| 5 | The deployability model, trained on 684 real Render deployments |
-| 6 | ProdPush, the nine stage pipeline from the gate to a live, smoke tested service |
-| 7 | IDE compatibility across VS Code, Cursor and Windsurf, the whole chain run on every sample, and the success metrics |
-
-Records: [phase1-verification.md](phase1-verification.md),
-[compatibility.md](compatibility.md) for each IDE's results including
-failures, [pipeline.md](pipeline.md) for the whole chain run on every sample
-project and the defects it found, [metrics.md](metrics.md) for the determinism
-ratio and fix reliability by type, [evaluation.md](evaluation.md) for the
-model, and [corrections.md](corrections.md) for numbers in early commit
-messages that describe a model since replaced.
+What was measured is in [metrics.md](metrics.md), the whole chain on every
+sample project in [pipeline.md](pipeline.md), each editor's result in
+[compatibility.md](compatibility.md) and the model in
+[evaluation.md](evaluation.md). [corrections.md](corrections.md) corrects numbers
+in early commit messages.
 
 ## From audit to production
 
@@ -106,8 +101,8 @@ file exists at the project root, in any of the `.js`, `.mjs`, `.cjs`, `.ts`,
 `.mts` or `.cts` forms. Vite is often only a transitive install, so the config
 file is treated as equally strong evidence.
 
-Section 9 of the Complete Solution Document freezes v1 at these two stacks.
-Django and everything else is unrecognized by design, not by omission.
+These are the two stacks ProdPilot supports. Everything else is unrecognized by
+design, not by omission.
 
 Detection fails closed. A project declaring both Express and React with Vite
 returns `unrecognized` with an explanation rather than a guess, because the two
@@ -122,12 +117,11 @@ is not a directory raises `DetectionError`.
 
 A blueprint declares every file, config, and code pattern a deployment-ready
 project of that stack must have. It is data only. It does not check anything and
-it does not fix anything. Rule checks are Phase 2 and fix generation is Phase 3.
+it does not fix anything. The audit checks and the fix loop fixes.
 
 Each requirement carries a stable `item_id`, a `domain`, and a `priority`, using
-the domain and priority vocabulary from Section 4 of the Complete Solution
-Document so Phase 2 can map blueprint items onto rule definitions without
-renaming anything.
+the same domains and priorities as the rules, so every rule names the blueprint
+item it enforces.
 
 | Blueprint | Requirements |
 | --- | --- |
@@ -137,11 +131,11 @@ renaming anything.
 Item ids are namespaced by stack, `node.` and `react.`, so the two sets never
 collide.
 
-Every one of the nine Section 4 domains is either covered by at least one
+Every one of the nine domains is either covered by at least one
 requirement or listed in `not_applicable_domains` for that stack. A static
 single page application opens no database connection and serves no API of its
 own, so `connectivity` and `api` are declared inapplicable to the React blueprint
-rather than left silently absent. This distinction matters to Phase 2, which
+rather than left silently absent. This distinction matters to the audit, which
 otherwise cannot tell a domain that does not apply from one whose rules were
 forgotten.
 
@@ -158,9 +152,8 @@ A GitHub token and a Render API key belong to the developer, not to any one
 repository, so they live in the user's home directory and never inside a project
 tree. Deployment state belongs to a single project, so it lives beside it.
 
-Design principle 5 in Section 2.1 of the Complete Solution Document states that
-secrets are never written to any committed file. Both halves of this split exist
-to uphold that.
+Secrets are never written to any committed file, and both halves of this split
+exist to uphold that.
 
 ### First run
 
@@ -219,7 +212,7 @@ start the server from this repository's own `.venv`, for developing ProdPilot.
 
 ## Data
 
-Two local directories are never committed: `data/` holds the Phase 5 dataset
+Two local directories are never committed: `data/` holds the training dataset
 and the model as trained, and `backup/` holds files that were replaced or
 retired.
 

@@ -2,8 +2,7 @@
 
 > This is the 1.x evaluation, kept as it was written. Its split allowed rows of
 > one repository on both sides, so its figures are higher than the model earns.
-> With whole repositories held out the ROC AUC is 0.895 (0.845 to 0.934); see
-> `experiments/sqj/results/e1.md`. Since 2.0.0 the model does not decide the gate.
+> With whole repositories held out the ROC AUC is 0.895 (0.845 to 0.934). Since 2.0.0 the model does not decide the gate.
 
 What was measured before the gate policy for React was decided, and how. Every
 number here was computed from the real labelled dataset, with nothing
@@ -11,10 +10,9 @@ deployed again and no network used except the npm registry for the build pass.
 
 ## The data
 
-- 684 projects deployed to Render for real by module 5.3, 129 of which
+- 684 projects deployed to Render for real, 129 of which
   deployed and served their health path.
-- Every one was built locally with Render's own build command by module
-  builds, a week after its deployment. 9 builds could not be determined, 8
+- Every one was built locally with Render's own build command, a week after its deployment. 9 builds could not be determined, 8
   React builds that ran past twenty minutes and 1 Express build that failed
   twice on the network. All 9 were non deployers, and they are excluded, with
   reasons, in `data/features.excluded.jsonl`.
@@ -112,7 +110,7 @@ What this says, plainly:
 
 ## Whether each model moves the right way
 
-The same check module 5.4 now runs on every model it trains: lower each
+The same check training now runs on every model: lower each
 failure count by one, and turn each failed build into a successful one, on
 every row. A change that lowers the estimate is a violation.
 
@@ -185,7 +183,7 @@ cleared, so no project reaches 0.9.
 
 ## Real fixed and broken projects
 
-Each built for real by module builds. The React test fixtures have no
+Each was built for real. The React test fixtures have no
 index.html, so Vite cannot build them, which is recorded as a real failure;
 each also has a copy with the standard Vite entry page added, which builds.
 D's operating threshold is 0.369.
@@ -246,5 +244,5 @@ old recipe, A, the same measures were 0.489, 0.514, 0.653 and 7 of 109.
   operating point as audited, and all 20 Express deployers clear once fully
   fixed.
 - The measures above come from the evaluation script. The promoted model is
-  retrained by module 5.4 with the same split, seed and parameters, and its
+  retrained with the same split, seed and parameters, and its
   own figures are in `data/evaluation.json` and the artifact.
